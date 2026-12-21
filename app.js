@@ -196,7 +196,8 @@ function moreHTML(){
   const links=SOURCES.filter(s=>!s.provs||!S.regions.length||s.provs.some(p=>S.regions.includes(p)));
   return`<details class="card"><summary><b>Check ${links.length} official pages for more</b></summary>${links.map(s=>`<div style="padding:8px 0"><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a></div>`).join("")}</details>`;
 }
-function chips(arr,cur,attr){return arr.map(([v,l])=>`<button class="chip ${cur===v?"on":""}" ${attr}="${esc(v)}">${esc(l)}</button>`).join("")}
+// A drop-down menu. The first choice is the normal one, and the menu is outlined when another is picked
+const drop=(key,label,list,cur)=>`<select class="${cur===list[0][0]?"":"on"}" data-pick="${key}" aria-label="${label}">${list.map(([v,l])=>`<option value="${esc(v)}" ${cur===v?"selected":""}>${esc(l)}</option>`).join("")}</select>`;
 
 const active=()=>Object.values(ui.f).filter(Boolean).length+(ui.etype&&ui.etype!=="all"?1:0);
 function renderBar(){
@@ -205,16 +206,16 @@ function renderBar(){
   const seg=`<div class="seg" role="group" aria-label="Section">${[["events","Events"],["coop","Co-op"],["intern","Internships"]].map(([k,l])=>`<button data-sec="${k}" aria-pressed="${ui.sec===k}" class="${ui.sec===k?"on":""}">${l}</button>`).join("")}</div>`;
   if(ui.sec!=="events"){const j=ui.job;
     b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="jq" type="search" placeholder="Search company, school or city" value="${esc(j.q)}" aria-label="Search co-op and internships"><select data-jp="1" aria-label="Province" style="width:auto;max-width:45%">${opts(Object.entries(PROV),j.p,S.regions.length?"My provinces":"All provinces")}</select></div>
-    <div class="scroll">${chips([["","All"],["emp","Employers"],["school","Schools"]],j.who,"data-jw")}${j.who==="school"?"":chips(Object.entries(SECTORS).filter(([k])=>PROGS.some(p=>inSec(p)&&p.o.sectors?.includes(k))),j.s,"data-js")}</div>`;
+    <div class="drops">${drop("jw","Employers or schools",[["","All listings"],["emp","Employers"],["school","Schools"]],j.who)}${j.who==="school"?"":drop("js","Industry",[["","All industries"],...Object.entries(SECTORS).filter(([k])=>PROGS.some(p=>inSec(p)&&p.o.sectors?.includes(k)))],j.s)}</div>`;
     $("#jq").oninput=e=>{j.q=e.target.value;$("#plist").innerHTML=progList()};press();return}
   const n=active();
   b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="q" type="search" placeholder="Search company, university or city" value="${esc(ui.q)}" aria-label="Search events"><button class="chip ${n?"on":""}" data-act="filters" style="white-space:nowrap">Filters${n?" ("+n+")":""}</button></div>
-  <div class="scroll">${chips([...(S.firmTypes.length?[["","My firms"],["all","All hosts"]]:[["","All hosts"]]),...Object.entries(FIRM_TYPES)],ui.ftype,"data-ft")}</div>
-  <div class="scroll"><button class="chip ${ui.sort?"on":""}" data-so="1">⏳ Sign-up closing first</button>${chips([["any","Any date"],["week","This week"],["month","This month"]],ui.when,"data-wh")}${chips([["","Any format"],["virtual","Virtual"],["in","In person"]],ui.fmt,"data-fm")}</div>`;
+  <div class="drops">${drop("ft","Host",[...(S.firmTypes.length?[["","My firms"],["all","All hosts"]]:[["","All hosts"]]),...Object.entries(FIRM_TYPES)],ui.ftype)}
+  ${drop("wh","Date",[["any","Any date"],["week","Next 7 days"],["month","Next 30 days"]],ui.when)}${drop("fm","Format",[["","Any format"],["virtual","Virtual"],["in","In person"]],ui.fmt)}${drop("so","Order",[["","Soonest first"],["1","Sign-up closing first"]],ui.sort)}</div>`;
   const q=$("#q");q.oninput=()=>{ui.q=q.value;renderMain(true)};
 }
 /* ---------- keyboard and screen reader help ---------- */
-const TOGGLES=["reg","fty","ety","cat","afr","aff","afe","afc","ft","wh","fm","so","dg","ds","jw","js","toggle"];
+const TOGGLES=["reg","fty","ety","cat","afr","aff","afe","afc","toggle"];
 const press=()=>{for(const b of document.querySelectorAll("button.chip"))if(TOGGLES.some(k=>k in b.dataset))b.setAttribute("aria-pressed",b.classList.contains("on"))};
 // Redrawing replaces the button that was pressed, so remember it and go back to it
 const spot=()=>{const a=document.activeElement;if(!a||a===document.body||a.tagName==="INPUT")return null;if(a.id)return"#"+a.id;const d=Object.entries(a.dataset);return d.length?a.tagName.toLowerCase()+d.map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(""):null};
@@ -331,9 +332,8 @@ const dirList=()=>{const l=dirItems();return`<div class="meta">${l.length} liste
 function dirHTML(){
   const d=ui.dir;
   return`<input id="dq" type="search" placeholder="Search the directory" aria-label="Search the directory" value="${esc(d.q)}">
-  <div class="scroll">${chips(Object.entries(GROUPS),d.g,"data-dg")}</div>
-  ${d.g==="company"?`<div class="scroll">${chips([["","All industries"],...Object.entries(SECTORS)],d.s,"data-ds")}</div>`:""}
-  <select data-dp="1" aria-label="Province">${opts(Object.entries(PROV),d.p,"All provinces")}</select>
+  <div class="drops">${drop("dg","Type",Object.entries(GROUPS),d.g)}${d.g==="company"?drop("ds","Industry",[["","All industries"],...Object.entries(SECTORS)],d.s):""}
+  <select data-dp="1" aria-label="Province">${opts(Object.entries(PROV),d.p,"All provinces")}</select></div>
   <p class="meta">This is a growing list, not every organization in Canada. Being listed does not mean an event is planned.</p><div id="dlist">${dirList()}</div>`;
 }
 const link=(u,t)=>u?`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`:"";
@@ -492,8 +492,6 @@ document.addEventListener("click",async ev=>{
   if(d.tab){ui.tab=d.tab;if(d.tab==="alerts"){}window.scrollTo(0,0);renderMain();return}
   if(d.back){stack.pop();draw();return}
   if(d.sec){ui.sec=d.sec;ui.job={who:"",s:"",p:ui.job.p,q:ui.job.q,wide:false};window.scrollTo(0,0);renderMain();return}
-  if(d.jw!==undefined){ui.job.who=d.jw;if(d.jw==="school")ui.job.s="";renderMain();return}
-  if(d.js){ui.job.s=ui.job.s===d.js?"":d.js;renderMain();return}
   if(d.prog){go("job",d.prog);return}
   if(d.open?.startsWith("prog:")){go("job",d.open.slice(5));return}
   if(d.job){const i=S.jobs.indexOf(d.job);if(i<0){S.jobs.push(d.job);toast("Saved ⭐")}else S.jobs.splice(i,1);save();checkJobs();if(stack.length)draw();renderMain(true);return}
@@ -502,18 +500,11 @@ document.addEventListener("click",async ev=>{
   if(d.open!==undefined){if(d.open)go("event",d.open);else{ui.tab="discover";ui.wide=true;renderMain()}return}
   if(d.org){go("org",d.org);return}
   if(d.follow){const i=S.follow.indexOf(d.follow);if(i<0){S.follow.push(d.follow);toast("Following ⭐")}else S.follow.splice(i,1);save();if(stack.length)draw();renderMain(true);return}
-  if(d.dg){ui.dir={g:d.dg,s:"",p:ui.dir.p,q:ui.dir.q};renderMain();return}
-  if(d.ds!==undefined){ui.dir.s=d.ds;renderMain();return}
   if(d.save){ev.stopPropagation();const id=d.save;if(S.saved[id])delete S.saved[id];else{S.saved[id]="saved";toast("Saved ⭐ Find it under Saved")}save();checkReminders();if(d.keep)draw();renderMain(true);return}
   if(d.ics){dl(all().find(e=>e.id===d.ics));return}
   if(d.share){const e=all().find(x=>x.id===d.share);const txt=`${e.org}: ${e.title} – ${when(e)}${e.prov?" "+location.origin+location.pathname+"#event="+e.id:e.url&&e.url!=="#"?" "+e.url:""}`;
     if(navigator.share)navigator.share({title:e.title,text:txt}).catch(()=>{});else{navigator.clipboard?.writeText(txt);toast("Copied to clipboard")}return}
-  if(d.ft!==undefined){ui.ftype=d.ft;renderMain();return}
-
-  if(d.so){ui.sort=ui.sort?"":"1";renderMain();return}
   if(d.rm){if(confirm("Remove this event from this device?")){S.mine=S.mine.filter(e=>e.id!==d.rm);delete S.saved[d.rm];S.notes=S.notes.filter(n=>n.eventId!==d.rm);save();closeM();renderMain();toast("Event removed")}return}
-  if(d.wh){ui.when=d.wh;renderMain();return}
-  if(d.fm!==undefined){ui.fmt=d.fm;renderMain();return}
   if(d.day){ui.day=d.day;renderMain();return}
   if(d.mo){ui.month=new Date(ui.month.getFullYear(),ui.month.getMonth()+ +d.mo,1);ui.day=null;renderMain();return}
   const tog=(arr,v)=>{const i=arr.indexOf(v);i<0?arr.push(v):arr.splice(i,1)};
@@ -566,6 +557,7 @@ document.addEventListener("click",async ev=>{
 function syncAF(){const n=$("#an"),k=$("#ak"),v=$("#av");if(n)_af.name=n.value;if(k)_af.keyword=k.value;if(v)_af.virtual=v.checked}
 document.addEventListener("change",e=>{
   const d=e.target.dataset;
+  if(d.pick){const v=e.target.value;({ft(){ui.ftype=v},wh(){ui.when=v},fm(){ui.fmt=v},so(){ui.sort=v},jw(){ui.job.who=v;if(v==="school")ui.job.s=""},js(){ui.job.s=v},dg(){ui.dir={g:v,s:"",p:ui.dir.p,q:ui.dir.q}},ds(){ui.dir.s=v}})[d.pick]();renderMain();return}
   if(d.set){S[d.set]=e.target.value;save();if(ui.tab==="profile"&&!$(".modal"))renderMain()}
   if(d.f||d.ftype){d.f?ui.f[d.f]=e.target.value:ui.etype=e.target.value;renderMain();$("#fgo").textContent="Show "+filtered().length+" events"}
   if(d.jp){ui.job.p=e.target.value;$("#plist").innerHTML=progList()}
