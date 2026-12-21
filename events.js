@@ -15,7 +15,7 @@
    title:    when an event is for, or hosted by, one university, end the title with that
              university's full name in brackets, e.g. "Coffee Connects (University of Windsor)".
              Use brackets for nothing else, apart from "(in French)" and competition rounds */
-const CHECKED = "December 20, 2026";
+const CHECKED = "December 21, 2026";
 const ET = "America/Toronto", PT = "America/Vancouver", MT = "America/Edmonton", CT = "America/Winnipeg", AT = "America/Halifax";
 const ALL_PROV = ["BC","AB","SK","MB","ON","QC","NB","NS","PE","NL"], ATL = ["NB","NS","PE","NL"];
 const PWC = "https://jobs-ca.pwc.com/ca/en/event/";
