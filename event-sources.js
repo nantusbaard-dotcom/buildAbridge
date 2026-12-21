@@ -29,7 +29,7 @@ Rotman Commerce Accounting Society|https://rcasuoft.com/|ON|page
 McGill Desautels events|https://www.mcgill.ca/desautels/events/calendar/upcoming|QC|page
 HEC Montréal events|https://www.hec.ca/en/events|QC|page
 Alberta School of Business events|https://www.ualberta.ca/en/business/events/index.html|AB|blocked
-SFU Beedie events|https://www.sfu.ca/beedie/news/events.html|BC|page
+SFU Beedie events|https://www.sfu.ca/beedie/news/events.html|BC|browser
 PwC Canada student events|https://jobs-ca.pwc.com/ca/en/events|ALL|data
 BMO student events|https://jobs.bmo.com/ca/en/student-events|ALL|browser
 BDO Canada campus calendar|https://www.bdo.ca/careers/students/campus-calendar|ALL|blocked
