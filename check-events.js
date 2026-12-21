@@ -18,12 +18,13 @@ function parse(p) {
 }
 function set(list) { var o = {}; for (var i = 0; i < list.length; i++) o[list[i]] = 1; return o; }
 var PROV = set(["BC","AB","SK","MB","ON","QC","NB","NS","PE","NL"]);
-var TYPES = set(["Coffee chat","Info session","Networking night","Panel","Seminar / talk","Workshop","Career fair","Webinar","Case competition","Conference"]);
-var FIRMS = set(["big4","mid","smp","bank","body","uni"]);
+var TYPES = set(["Coffee chat","Info session","Networking night","Panel","Seminar / talk","Workshop","Career fair","Webinar","Case competition","Conference","Corporate tour","Alumni event","Mentorship","Pitch event"]);
+var FIRMS = set(["big4","mid","smp","bank","invest","consult","corp","body","uni","club"]);
+var OPENS = set(["everyone","students","participating","university","program","group","members","invited"]);
 var ZONES = set(["America/Toronto","America/Vancouver","America/Edmonton","America/Winnipeg","America/Halifax"]);
 var TEXT = ["id","org","title","venue","desc","from","to","url"];
 var DAY = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, TIME = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/;
-var problems = [], ids = {}, code = 0;
+var problems = [], ids = {}, twins = {}, code = 0;
 try {
   var data = parse(ARGS[0]), ev = data.events, i, j;
   for (i = 0; i < ev.length; i++) {
@@ -40,6 +41,12 @@ try {
     if (!/^(in_person|virtual|hybrid)$/.test(e.format)) bad.push("bad format " + e.format);
     if (!/^(register|details)$/.test(e.link)) bad.push("bad link " + e.link);
     if (!/^https:\/\/[^\s"<>]+$/.test(e.url)) bad.push("bad url");
+    if (e.open && !OPENS[e.open]) bad.push("bad open " + e.open);
+    if (e.open === "university" && !/\([^()]+\)$/.test(e.title)) bad.push("open is university, but the title has no university in brackets");
+    if (e.cost && !/^(free|paid)$/.test(e.cost)) bad.push("bad cost " + e.cost);
+    if (e.guests) for (j = 0; j < e.guests.length; j++) if (!/^[cuo]:[a-z0-9-]+$/.test(e.guests[j])) bad.push("bad guests " + e.guests[j]);
+    var twin = "_" + [e.org, e.title, e.from].join("|").toLowerCase();
+    if (twins[twin]) bad.push("same event as " + twins[twin]); twins[twin] = e.id;
     var re = e.allDay ? DAY : TIME;
     if (!re.test(e.from) || !re.test(e.to)) bad.push("bad from/to format");
     else if (e.allDay ? e.to < e.from : e.to <= e.from) bad.push("ends before it starts");
