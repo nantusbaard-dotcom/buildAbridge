@@ -137,7 +137,7 @@ function notify(title,body,eventId,ruleName){
   S.notes.unshift({id:Date.now()+Math.random(),title,body,eventId,rule:ruleName,at:Date.now(),read:false});
   S.notes=S.notes.slice(0,100);save();
   if(S.notify.push&&"Notification"in window&&Notification.permission==="granted"&&!inQuiet()){
-    try{navigator.serviceWorker?.ready.then(r=>r.showNotification(title,{body,tag:String(eventId)})).catch(()=>new Notification(title,{body}))}catch{new Notification(title,{body})}
+    const plain=()=>{try{new Notification(title,{body})}catch{}},sw=navigator.serviceWorker?.getRegistration();sw?sw.then(r=>r?.active?r.showNotification(title,{body,tag:String(eventId)}):plain()).catch(plain):plain();
   }
 }
 function runAlerts(events,label){
