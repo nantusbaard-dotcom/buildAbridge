@@ -14,7 +14,7 @@ input,select,textarea{font:inherit;width:100%;padding:10px 12px;border:1px solid
 .scroll{display:flex;gap:6px;overflow-x:auto;padding:6px 0;scrollbar-width:none}.scroll .chip{white-space:nowrap}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:10px 0;display:flex;gap:12px}
 .card .b{flex:1;min-width:0;cursor:pointer}
-.av{width:44px;height:44px;border-radius:10px;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.av{width:44px;height:44px;border-radius:10px;color:#fff;font-weight:700;font-size:14px;letter-spacing:-.02em;display:flex;align-items:center;justify-content:center;flex:none}
 .meta{color:var(--mute);font-size:14px}
 .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--acc2);color:var(--acc);margin:4px 4px 0 0;font-weight:600}
 .badge.w{background:var(--warnbg);color:var(--warn)}
@@ -53,3 +53,5 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .seg{display:flex;gap:4px;margin:10px 0 4px;padding:4px;background:var(--line);border-radius:12px}.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;font-weight:600;font-size:15px;color:var(--mute)}.seg button.on{background:var(--card);color:var(--ink)}
 .drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:8px 0}.drops select{min-width:0;min-height:44px;text-overflow:ellipsis}.drops select.on{border:2px solid var(--acc);font-weight:600}
 footer{max-width:720px;margin:12px auto 0;padding:16px;border-top:1px solid var(--line);color:var(--mute);font-size:13px}
+
+input::placeholder{text-overflow:ellipsis}.av.s{font-size:12px}

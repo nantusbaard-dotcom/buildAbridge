@@ -26,7 +26,7 @@ dntw|DNTW||accounting|Markham|ON|https://www.dntw.com/|https://dntw.com/our-team
 dmcl|DMCL|Dale Matheson Carr-Hilton LaBonte|accounting|Vancouver|BC|https://www.dmcl.ca/|https://www.dmcl.ca/careers/
 djb|Durward Jones Barkwell|DJB|accounting|St. Catharines|ON|https://www.djb.com/|https://www.djb.com/careers/
 manning-elliott|Manning Elliott||accounting|Vancouver|BC|https://www.manningelliott.com/|https://www.manningelliott.com/careers/
-fuller-landau|Fuller Landau||accounting|Toronto and Montréal|ON|https://fullerllp.com/|https://fullerllp.com/careers/
+fuller-landau|Fuller Landau||accounting|Toronto and Montréal|ON,QC|https://fullerllp.com/|https://fullerllp.com/careers/
 richter|Richter||accounting+consulting|Montréal|QC|https://www.richter.ca/|https://www.richter.ca/careers/
 zeifmans|Zeifmans||accounting|Toronto|ON|https://zeifmans.ca/|https://www.zeifmans.ca/career/
 virtus|Virtus Group||accounting|Saskatoon|SK|https://www.virtusgroup.ca/|https://careers.virtusgroup.ca/
@@ -103,7 +103,7 @@ novacap|Novacap||pe|Montréal|QC|https://novacapcorp.com/|https://novacapcorp.co
 clairvest|Clairvest||pe|Toronto|ON|https://www.clairvest.com/|https://www.clairvest.com/careers/
 searchlight|Searchlight Capital Partners||pe|Toronto|ON|https://www.searchlightcap.com/|https://searchlightcap.com/careers/
 birch-hill|Birch Hill Equity Partners||pe|Toronto|ON|https://www.birchhillequity.com/|https://www.birchhillequity.com/grow-your-career/
-sagard|Sagard||pe+vc|Montréal and Toronto|QC|https://www.sagard.com/|https://www.sagard.com/careers/
+sagard|Sagard||pe+vc|Montréal and Toronto|QC,ON|https://www.sagard.com/|https://www.sagard.com/careers/
 kensington|Kensington Capital Partners||pe+vc|Toronto|ON|https://kcpl.ca/|
 fidelity|Fidelity Canada|Fidelity Investments Canada|am|Toronto|ON|https://www.fidelity.ca/|https://careers.fidelity.ca/
 vanguard|Vanguard Canada|Vanguard|am|Toronto|ON|https://www.vanguard.ca/|https://www.vanguard.ca/en/careers
@@ -139,7 +139,7 @@ ibm|IBM Consulting|IBM|consulting+corporate|Markham|ON|https://www.ibm.com/consu
 cgi|CGI||consulting+corporate|Montréal|QC|https://www.cgi.com/canada/en-ca|https://www.cgi.com/canada/en-ca/startmycareer
 capgemini|Capgemini||consulting|Toronto|ON|https://www.capgemini.com/ca-en/|https://www.capgemini.com/ca-en/careers/
 shopify|Shopify||corporate|Ottawa|ON|https://www.shopify.com/ca|https://www.shopify.com/careers
-amazon|Amazon Canada|Amazon|corporate|Vancouver and Toronto|BC|https://www.aboutamazon.ca/|https://atoz.amazon/en-us/jobs/career-programs/university/internships
+amazon|Amazon Canada|Amazon|corporate|Vancouver and Toronto|BC,ON|https://www.aboutamazon.ca/|https://atoz.amazon/en-us/jobs/career-programs/university/internships
 microsoft|Microsoft Canada|Microsoft|corporate|Toronto|ON|https://www.microsoft.com/en-ca|https://careers.microsoft.com/v2/global/en/students
 google|Google Canada|Google|corporate|Toronto|ON|https://about.google/|https://www.google.com/about/careers/applications/students/
 salesforce|Salesforce||corporate|Toronto|ON|https://www.salesforce.com/ca/|https://www.salesforce.com/company/careers/university-recruiting/

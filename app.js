@@ -21,7 +21,7 @@ if(S.mine.some(e=>e.sample)){ // test events made by the old demo button
   const bad=S.mine.filter(e=>e.sample).map(e=>e.id);S.mine=S.mine.filter(e=>!e.sample);S.notes=S.notes.filter(n=>!bad.includes(n.eventId));for(const id of bad)delete S.saved[id];
 }
 const save=()=>{for(const k in S)localStorage.setItem("mu_"+k,JSON.stringify(S[k]))};
-let ui={tab:"discover",sec:"events",job:{who:"",s:"",p:"",q:"",wide:false},q:"",ftype:"",etype:"",fmt:"",when:"any",sort:"",view:"list",month:new Date(),day:null,wide:false,f:{},dir:{g:"company",s:"",p:"",q:""}};
+let ui={tab:"discover",sec:"events",job:{who:"",s:"",p:"",q:"",wide:false},q:"",ftype:"",etype:"",fmt:"",when:"any",sort:"",view:"list",month:new Date(),day:null,wide:false,closed:false,f:{},dir:{g:"company",s:"",p:"",q:""}};
 
 /* ---------- search ---------- */
 // Company, school and club names count as one phrase, so "u of t" and "ey" find the right host. Other words match from their first letter
@@ -53,12 +53,25 @@ const upcoming=key=>all().filter(e=>e.end>Date.now()&&e.hosts.includes(key)).sor
 
 /* ---------- helpers ---------- */
 const col=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return`hsl(${h} 45% 38%)`};
-const ini=n=>n.split(/[\s\/]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+// Short letter codes for the icons, never the same for two names: "University of Waterloo" is WAT, "Ontario Tech University" OT
+const STOPW=new Set("of the and de du des la le les d l at for university universite school college society association inc ltd llp".split(" ")),CODES={},TAKEN=new Set();
+function codeFor(n){
+  const plain=n.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/['’.]/g,""),words=plain.split(/[^A-Za-z0-9&]+/).filter(w=>w&&w!=="&"),sig=words.filter(w=>!STOPW.has(w.toLowerCase())),w=sig.length?sig:words.length?words:["X"];
+  const acr=x=>/^[A-Z0-9]{2,}$/.test(x)||/[a-z][A-Z]/.test(x),U=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const c=w.length===1?[acr(w[0])?U(w[0]).slice(0,4):U(w[0]).slice(0,3),U(w[0][0]+w[0].slice(2,4))]:[U(w.map(x=>acr(x)?x:x[0]).join("")).slice(0,4),U(w[0].slice(0,2)+w[1][0]),U(w[0][0]+w[1].slice(0,2)),U(w[0].slice(0,3)),U(w.map(x=>x[0]).join("")).slice(0,3)];
+  for(const x of c)if(x&&!TAKEN.has(x))return x;
+  for(let i=2;;i++)if(!TAKEN.has(U(c[0]).slice(0,2)+i))return U(c[0]).slice(0,2)+i;
+}
+const ini=n=>{if(!CODES[n]){CODES[n]=codeFor(n);TAKEN.add(CODES[n])}return CODES[n]};
+// Shorter names pick first, so "CIBC" keeps CIBC and "CIBC Capital Markets" gets another code
+[...DIR.map(d=>d.name),...REAL.map(e=>e.org)].sort((a,b)=>a.split(" ").length-b.split(" ").length).forEach(ini);
+const avatar=n=>{const c=ini(n);return`<div class="av${c.length>3?" s":""}" style="background:${col(n)}" aria-hidden="true">${esc(c)}</div>`};
 const fmtD=(t,tz)=>new Date(t).toLocaleDateString("en-CA",{weekday:"short",month:"short",day:"numeric",timeZone:tz});
 const fmtT=(t,tz)=>new Date(t).toLocaleTimeString("en-CA",{hour:"numeric",minute:"2-digit",timeZone:tz});
 const zone=e=>e.tz?" "+({"America/Toronto":"ET","America/Vancouver":"PT","America/Edmonton":"MT","America/Winnipeg":"CT","America/Halifax":"AT"}[e.tz]||""):"";
 const when=e=>e.allDay?fmtD(e.start,e.tz)+(e.from!==e.to?" – "+fmtD(e.end,e.tz):""):fmtD(e.start,e.tz)+", "+fmtT(e.start,e.tz)+zone(e);
 const regs=e=>e.regions||[e.region];
+const places=(city,p,all="All provinces")=>{const cs=(city||"").split(" and ");return cs.length>1&&cs.length===p.length?cs.map((c,i)=>c+", "+PROV[p[i]]).join(" and "):[city,p.length===10?all:p.map(x=>PROV[x]).join(", ")].filter(Boolean).join(", ")};
 const area=e=>regs(e).length===10?"All provinces":regs(e).join(", ");
 const place=e=>e.format==="virtual"?"💻 Virtual · "+area(e):"📍 "+[e.city,e.city&&regs(e).length<10?regs(e)[0]:area(e)].filter(Boolean).join(", ")+(e.format==="hybrid"?" + online":"");
 function dayLabel(t){const a=new Date();a.setHours(0,0,0,0);const d=Math.floor((t-a)/DAY);return d===0?"Today":d===1?"Tomorrow":d<7?"This week":new Date(t).toLocaleDateString("en-CA",{month:"long",year:"numeric"})}
@@ -72,7 +85,8 @@ function matches(r,e){
   return true;
 }
 const F_OPEN={yes:"Confirmed open to me",everyone:"Open to everyone",students:"Open to students at any university",mine:"Events at my university",hide:"Hide events I can't attend",restricted:"Restricted, members or invitation",unclear:"Eligibility not stated"};
-function filtered(wide=ui.wide){
+const canGo=e=>eligibility(e,S.uni,S.year)!=="no",hiding=()=>!ui.closed&&!ui.f.open&&!!(S.uni||S.year);
+function filtered(wide=ui.wide,closed=!hiding()){
   const now=Date.now(),f=ui.f;let ev=all().filter(e=>e.end>now);
   if(!wide){ // the visitor's own provinces and interests
     if(!f.prov)ev=ev.filter(e=>inRegion(e,S.regions,S.virtual));
@@ -92,6 +106,7 @@ function filtered(wide=ui.wide){
   if(f.dl)ev=ev.filter(e=>f.dl==="open"?!e.deadline||e.deadline>now:e.deadline>now&&e.deadline<now+f.dl*DAY);
   if(f.open){const el=e=>eligibility(e,S.uni,S.year),o=e=>e.open||"unclear";
     ev=ev.filter(e=>f.open==="yes"?el(e)==="yes":f.open==="mine"?S.uni&&e.uni===S.uni:f.open==="hide"?el(e)!=="no":f.open==="restricted"?["university","program","group","members","invited","participating"].includes(o(e)):o(e)===f.open)}
+  if(!closed)ev=ev.filter(canGo);
   if(ui.q){const q=norm(ui.q); // a city name means the place, so "montreal" does not bring up every Bank of Montreal event
     if(all().some(e=>e.city&&norm(e.city)===q))ev=ev.filter(e=>norm([e.city,e.title,e.org].join(" ")).includes(q));
     else if(q)ev=ev.filter(e=>found(e,ui.q))}
@@ -142,7 +157,7 @@ function runAlerts(events){
 }
 function checkNew(){
   const now=all(),ids=now.map(e=>e.id);
-  if(S.seen.length||S.alerts.length||S.follow.length){const fresh=now.filter(e=>!e.sample&&!S.seen.includes(e.id)&&e.end>Date.now());if(fresh.length)runAlerts(fresh)}
+  if(S.seen.length||S.alerts.length||S.follow.length){const fresh=now.filter(e=>!e.sample&&!S.seen.includes(e.id)&&e.end>Date.now()&&canGo(e));if(fresh.length)runAlerts(fresh)}
   S.seen=ids;
   // tell the visitor when an event they saved, or a host they follow, changes
   const sig=e=>[e.title,e.from,e.to,e.deadline||"",e.city,e.venue].join("|"),snap=Object.fromEntries(REAL.map(e=>[e.id,sig(e)]));
@@ -165,20 +180,28 @@ function checkReminders(){
 }
 
 /* ---------- calendar export ---------- */
-function ics(e){
-  const z=t=>new Date(t).toISOString().replace(/[-:]|\.\d{3}/g,"");
-  const x=s=>String(s).replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g,"\\n");
-  return["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//buildAbridge//EN","BEGIN:VEVENT","UID:"+e.id+"@meetup",
-   "DTSTAMP:"+z(Date.now()),...(e.allDay?["DTSTART;VALUE=DATE:"+e.from.replace(/-/g,""),"DTEND;VALUE=DATE:"+new Date(Date.parse(e.to)+DAY).toISOString().slice(0,10).replace(/-/g,"")]:["DTSTART:"+z(e.start),"DTEND:"+z(e.end)]),"SUMMARY:"+x(e.org+": "+e.title),
-   "LOCATION:"+x([e.venue,e.format==="virtual"?"":e.city,e.format==="virtual"?"":area(e)].filter(Boolean).join(", ")),"DESCRIPTION:"+x(e.desc+(e.url&&e.url!=="#"?"\nRegister: "+e.url:"")),
-   "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+x(e.title),"TRIGGER:-P1D","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
-}
-function dl(e){const b=new Blob([ics(e)],{type:"text/calendar"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=e.title.replace(/\W+/g,"_")+".ics";a.click()}
-
+/* Calendar files. Your phone's calendar then reminds you, even when buildAbridge is closed */
+const icz=t=>new Date(t).toISOString().replace(/[-:]|\.\d{3}/g,""),icx=s=>String(s).replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g,"\\n"),icd=d=>d.slice(0,10).replace(/-/g,""),nextDay=d=>new Date(Date.parse(d.slice(0,10))+DAY).toISOString().slice(0,10).replace(/-/g,"");
+const alarm=(when,text)=>["BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icx(text),"TRIGGER:"+when,"END:VALARM"];
+function vevent(e){
+  const out=["BEGIN:VEVENT","UID:"+e.id+"@meetup","DTSTAMP:"+icz(Date.now()),...(e.allDay?["DTSTART;VALUE=DATE:"+icd(e.from),"DTEND;VALUE=DATE:"+nextDay(e.to)]:["DTSTART:"+icz(e.start),"DTEND:"+icz(e.end)]),"SUMMARY:"+icx(e.org+": "+e.title),
+   "LOCATION:"+icx([e.venue,e.format==="virtual"?"":e.city,e.format==="virtual"?"":area(e)].filter(Boolean).join(", ")),"DESCRIPTION:"+icx(e.desc+(e.url&&e.url!=="#"?"\nRegister: "+e.url:"")),
+   ...alarm("-P1D",e.title),...(e.allDay?[]:alarm("-PT2H",e.title)),"END:VEVENT"];
+  if(e.deadline&&e.deadline>Date.now()){const d=e.from&&e.deadline.toString?new Date(e.deadline).toLocaleDateString("en-CA",{timeZone:e.tz||undefined}):"";
+    out.push("BEGIN:VEVENT","UID:"+e.id+"-signup@meetup","DTSTAMP:"+icz(Date.now()),"DTSTART;VALUE=DATE:"+icd(d),"DTEND;VALUE=DATE:"+nextDay(d),"SUMMARY:"+icx("Sign-up closes: "+e.org+": "+e.title),"DESCRIPTION:"+icx("Last day to register. "+(e.url||"")),...alarm("-P2D","Sign-up closes soon: "+e.title),"END:VEVENT")}
+  return out}
+function vprog(p){return p.windows.filter(w=>w.till&&w.till>Date.now()).flatMap(w=>{const d=new Date(w.till).toLocaleDateString("en-CA",{timeZone:p.tz});
+  return["BEGIN:VEVENT","UID:"+p.id+"-"+icd(d)+"@meetup","DTSTAMP:"+icz(Date.now()),"DTSTART;VALUE=DATE:"+icd(d),"DTEND;VALUE=DATE:"+nextDay(d),"SUMMARY:"+icx("Applications close: "+p.o.name+": "+p.title),"DESCRIPTION:"+icx(w.what+"\n"+p.url),...alarm("-P3D","Applications close soon: "+p.title),"END:VEVENT"]})}
+const ical=lines=>["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//buildAbridge//EN",...lines,"END:VCALENDAR"].join("\r\n");
+const ics=e=>ical(vevent(e));
+function saveFile(text,name){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/calendar"}));a.download=name;a.click()}
+const dl=e=>saveFile(ics(e),e.title.replace(/\W+/g,"_")+".ics");
+function dlSaved(){const ev=all().filter(e=>S.saved[e.id]&&e.end>Date.now()),pr=PROGS.filter(p=>S.jobs.includes(p.id)),lines=[...ev.flatMap(vevent),...pr.flatMap(vprog)];
+  if(!lines.length){toast("Nothing upcoming to add yet");return}saveFile(ical(lines),"buildAbridge_saved.ics");toast("Open the file to add it to your calendar")}
 /* ---------- rendering ---------- */
 function card(e){
   const st=S.saved[e.id],el=eligibility(e,S.uni,S.year);const soon=e.deadline-Date.now()<3*DAY&&e.deadline>Date.now();const isNew=Date.now()-e.posted<2*DAY;
-  return`<div class="card"><div class="av" style="background:${col(e.org)}" aria-hidden="true">${esc(ini(e.org))}</div>
+  return`<div class="card">${avatar(e.org)}
   <div class="b" data-open="${e.id}" role="button" tabindex="0"><h3>${esc(e.title)}</h3>
   <div class="meta">${esc(e.org)} · ${esc(when(e))}</div>
   <div class="meta">${esc(place(e))}</div>${e.deadline>Date.now()&&!soon?`<div class="meta">✍️ Sign up by ${esc(fmtD(e.deadline,e.tz))}</div>`:""}
@@ -205,11 +228,11 @@ function renderBar(){
   if(ui.tab!=="discover"){b.innerHTML="";return}
   const seg=`<div class="seg" role="group" aria-label="Section">${[["events","Events"],["coop","Co-op"],["intern","Internships"]].map(([k,l])=>`<button data-sec="${k}" aria-pressed="${ui.sec===k}" class="${ui.sec===k?"on":""}">${l}</button>`).join("")}</div>`;
   if(ui.sec!=="events"){const j=ui.job;
-    b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="jq" type="search" placeholder="Search company, school or city" value="${esc(j.q)}" aria-label="Search co-op and internships"><select data-jp="1" aria-label="Province" style="width:auto;max-width:45%">${opts(Object.entries(PROV),j.p,S.regions.length?"My provinces":"All provinces")}</select></div>
+    b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="jq" type="search" placeholder="Firm, school or city" value="${esc(j.q)}" aria-label="Search co-op and internships"><select data-jp="1" aria-label="Province" style="width:auto;max-width:45%">${opts(Object.entries(PROV),j.p,S.regions.length?"My provinces":"All provinces")}</select></div>
     <div class="drops">${drop("jw","Employers or schools",[["","All listings"],["emp","Employers"],["school","Schools"]],j.who)}${j.who==="school"?"":drop("js","Industry",[["","All industries"],...Object.entries(SECTORS).filter(([k])=>PROGS.some(p=>inSec(p)&&p.o.sectors?.includes(k)))],j.s)}</div>`;
     $("#jq").oninput=e=>{j.q=e.target.value;$("#plist").innerHTML=progList()};press();return}
   const n=active();
-  b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="q" type="search" placeholder="Search company, university or city" value="${esc(ui.q)}" aria-label="Search events"><button class="chip ${n?"on":""}" data-act="filters" style="white-space:nowrap">Filters${n?" ("+n+")":""}</button></div>
+  b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="q" type="search" placeholder="Firm, school or city" value="${esc(ui.q)}" aria-label="Search events"><button class="chip ${n?"on":""}" data-act="filters" style="white-space:nowrap">Filters${n?" ("+n+")":""}</button></div>
   <div class="drops">${drop("ft","Host",[...(S.firmTypes.length?[["","My firms"],["all","All hosts"]]:[["","All hosts"]]),...Object.entries(FIRM_TYPES)],ui.ftype)}
   ${drop("wh","Date",[["any","Any date"],["week","Next 7 days"],["month","Next 30 days"]],ui.when)}${drop("fm","Format",[["","Any format"],["virtual","Virtual"],["in","In person"]],ui.fmt)}${drop("so","Order",[["","Soonest first"],["1","Sign-up closing first"]],ui.sort)}</div>`;
   const q=$("#q");q.oninput=()=>{ui.q=q.value;renderMain(true)};
@@ -240,7 +263,7 @@ function renderMain(keepBar){
   $("#loc").textContent=S.regions.length?"📍 "+S.regions.join(", "):"📍 All of Canada";
   if(ui.tab==="discover"&&ui.sec!=="events")h=progsHTML();
   if(ui.tab==="discover"&&ui.sec==="events"){
-    const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length,rec=!ui.q&&!active()&&!ui.ftype&&!ui.fmt&&!ui.sort&&ui.when==="any"?recommended():[];
+    const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length,hid=hiding()?filtered(ui.wide,true).length-ev.length:0,rec=!ui.q&&!active()&&!ui.ftype&&!ui.fmt&&!ui.sort&&ui.when==="any"?recommended():[];
     if(rec.length)h+=`<div class="day">Suggested for you</div>${rec.map(card).join("")}<hr>`;
     h+=`<div class="meta" style="margin-bottom:4px">${ev.length} upcoming event${ev.length===1?"":"s"}</div>`;
     h+=`<div class="meta">Real events, checked ${CHECKED}. Always confirm on the host's page. buildAbridge is independent and not affiliated with the hosts.</div>`;
@@ -248,6 +271,8 @@ function renderMain(keepBar){
     h+=listHTML(ev);
     if(more>0)h+=`<button class="btn alt" data-act="wide" style="width:100%">Show ${more} more outside your provinces and interests</button>`;
     if(ui.wide&&(S.regions.length||S.firmTypes.length||S.eventTypes.length))h+=`<button class="btn alt" data-act="narrow" style="width:100%">Back to my provinces and interests</button>`;
+    if(hid>0)h+=`<button class="btn alt" data-act="closed" style="width:100%">Show ${hid} event${hid===1?"":"s"} your school or year can't attend</button>`;
+    if(ui.closed&&(S.uni||S.year))h+=`<button class="btn alt" data-act="open" style="width:100%">Hide events my school or year can't attend</button>`;
     h+=moreHTML();
   }
   if(ui.tab==="directory")h=dirHTML();
@@ -276,10 +301,10 @@ const windowOf=p=>p.windows.find(w=>(w.till||w.from+30*DAY)>Date.now());
 function progState(p){const now=Date.now(),w=windowOf(p);if(!w)return{rank:3,at:0};
   if(w.from&&w.from>now)return{rank:1,at:w.from,w,tag:"Opens "+fmtD(w.from,p.tz)};
   return w.till?{rank:0,at:w.till,w,tag:(w.from?"Open, closes ":"Closes ")+fmtD(w.till,p.tz),soon:w.till-now<14*DAY}:{rank:2,at:w.from,w,tag:"Posting since "+fmtD(w.from,p.tz)}}
-const progWhere=p=>p.provs?[p.city||(p.school?p.o.city:""),p.provs.length===10?"Across Canada":p.provs.map(x=>PROV[x]).join(", ")].filter(Boolean).join(", "):"See the page for locations";
+const progWhere=p=>p.provs?places(p.city||(p.school?p.o.city:""),p.provs,"Across Canada"):"Location not given, see the official page";
 const KIND={coop:"Co-op",intern:"Internship",both:"Co-op and internship"};
 function progCard(p){const s=progState(p),on=S.jobs.includes(p.id);
-  return`<div class="card"><div class="av" style="background:${col(p.o.name)}" aria-hidden="true">${esc(ini(p.o.name))}</div>
+  return`<div class="card">${avatar(p.o.name)}
   <div class="b" data-prog="${p.id}" role="button" tabindex="0"><h3>${esc(p.title)}</h3><div class="meta">${esc(p.o.name)}</div><div class="meta">📍 ${esc(progWhere(p))}</div>${!s.tag&&p.when?`<div class="meta">🗓️ ${esc(p.when)}</div>`:""}
   <span class="badge">${KIND[p.kind]}</span>${s.tag?`<span class="badge ${s.soon?"w":""}">${esc(s.tag)}</span>`:""}${p.school?S.uni===p.org?'<span class="badge">Your school</span>':`<span class="badge g">Only for ${esc(p.o.name)} students</span>`:""}</div>
   <button class="save" data-job="${p.id}" aria-label="${on?"Unsave":"Save"} ${esc(p.o.name)}: ${esc(p.title)}">${on?"★":"☆"}</button></div>`}
@@ -297,7 +322,7 @@ function progList(){const j=ui.job,l=progItems(j.wide),more=j.wide||j.p?0:progIt
 function progsHTML(){const co=ui.sec==="coop";
   return`<p class="meta">${co?"Co-op alternates study terms with work terms, usually through your school's co-op office.":"Internships are fixed-length jobs, often in the summer, that you usually apply for directly."} Checked ${PROGRAMS_CHECKED}. Always confirm on the official page.</p><div id="plist">${progList()}</div>`}
 function progDetail(id){const p=PROGS.find(x=>x.id===id),s=progState(p),on=S.jobs.includes(id),none='<span class="meta">Not stated by the host</span>',row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,left=p.windows.filter(w=>(w.till||w.from+30*DAY)>Date.now()),same=progsOf(p.org).filter(x=>x.id!==id),ev=upcoming(p.org).slice(0,3);
-  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0"><div class="av" style="background:${col(p.o.name)}" aria-hidden="true">${esc(ini(p.o.name))}</div><div><h2 style="margin:0">${esc(p.title)}</h2><div class="meta">${esc(p.o.name)}</div></div></div>
+  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0">${avatar(p.o.name)}<div><h2 style="margin:0">${esc(p.title)}</h2><div class="meta">${esc(p.o.name)}</div></div></div>
   <span class="badge">${KIND[p.kind]}</span>${s.tag?`<span class="badge ${s.soon?"w":""}">${esc(s.tag)}</span>`:""}<p>${esc(p.desc)}</p>
   ${row("Apply",left.map(w=>`<b>${[w.from&&(w.from>Date.now()?"Opens ":"Opened ")+fmtD(w.from,p.tz),w.till&&"closes "+fmtD(w.till,p.tz)+(w.closes.length>10?", "+fmtT(w.till,p.tz):"")].filter(Boolean).join(", ").replace(/^c/,"C")}</b><br>${esc(w.what)}`).concat(p.when?[esc(p.when)]:[]).join("<br><br>")||none)}
   ${row("Work terms",p.terms?p.terms.map(t=>TERMS[t]).join("<br>"):none)}
@@ -319,13 +344,14 @@ function checkJobs(){const now=Date.now();
 /* ---------- directory ---------- */
 const GROUPS={company:"Companies",university:"Universities",org:"Associations",club:"Student clubs",follow:"★ Following"};
 const kindOf=d=>d.group==="company"?d.sectors.map(s=>SECTORS[s]).join(", "):d.group==="university"?(d.school||"University or college"):[KINDS[d.kind],d.field].filter(Boolean).join(" · ");
-const whereOf=d=>[d.city,d.provs.length===10?"All provinces":d.provs.map(p=>PROV[p]).join(", ")].filter(Boolean).join(", ");
+const whereOf=d=>places(d.city,d.provs);
 for(const d of DIR){d.hosts=[d.key];d.hay=norm([d.name,...d.alias,kindOf(d),whereOf(d),d.uni?BYKEY[d.uni].name:"",BIG4.includes(d.key)?BIG:""].join(" "))}
-const orgCard=d=>{const n=upcoming(d.key).length,on=S.follow.includes(d.key);return`<div class="card"><div class="av" style="background:${col(d.name)}" aria-hidden="true">${esc(ini(d.name))}</div><div class="b" data-org="${d.key}" role="button" tabindex="0"><h3>${esc(d.name)}</h3><div class="meta">${esc(kindOf(d))}</div><div class="meta">📍 ${esc(whereOf(d))}</div>${n?`<span class="badge">${n} upcoming event${n===1?"":"s"}</span>`:""}</div><button class="save" data-follow="${d.key}" aria-label="${on?"Unfollow":"Follow"} ${esc(d.name)}">${on?"★":"☆"}</button></div>`};
+const orgCard=d=>{const n=upcoming(d.key).length,on=S.follow.includes(d.key);return`<div class="card">${avatar(d.name)}<div class="b" data-org="${d.key}" role="button" tabindex="0"><h3>${esc(d.name)}</h3><div class="meta">${esc(kindOf(d))}</div><div class="meta">📍 ${esc(whereOf(d))}</div>${n?`<span class="badge">${n} upcoming event${n===1?"":"s"}</span>`:""}</div><button class="save" data-follow="${d.key}" aria-label="${on?"Unfollow":"Follow"} ${esc(d.name)}">${on?"★":"☆"}</button></div>`};
+const myProv=()=>S.regions.map(r=>Object.keys(PROV).find(k=>PROV[k]===r));
 function dirItems(){
   const d=ui.dir;
   return DIR.filter(x=>d.g==="follow"?S.follow.includes(x.key):x.group===d.g)
-   .filter(x=>(!d.s||x.sectors?.includes(d.s))&&(!d.p||x.provs.includes(d.p))&&found(x,d.q))
+   .filter(x=>(!d.s||x.sectors?.includes(d.s))&&(d.p==="all"?true:d.p?x.provs.includes(d.p):!myProv().length||x.group==="company"||x.provs.some(p=>myProv().includes(p)))&&found(x,d.q))
    .sort((a,b)=>a.name.localeCompare(b.name));
 }
 const dirList=()=>{const l=dirItems();return`<div class="meta">${l.length} listed</div>`+(l.length?l.map(orgCard).join(""):`<div class="empty">${ui.dir.g==="follow"&&!S.follow.length?"Tap ☆ on a company, university or club to follow it. New events from it will show in Alerts.":"Nothing matches."}</div>`)};
@@ -333,13 +359,14 @@ function dirHTML(){
   const d=ui.dir;
   return`<input id="dq" type="search" placeholder="Search the directory" aria-label="Search the directory" value="${esc(d.q)}">
   <div class="drops">${drop("dg","Type",Object.entries(GROUPS),d.g)}${d.g==="company"?drop("ds","Industry",[["","All industries"],...Object.entries(SECTORS)],d.s):""}
-  <select data-dp="1" aria-label="Province">${opts(Object.entries(PROV),d.p,"All provinces")}</select></div>
+  <select data-dp="1" aria-label="Province">${S.regions.length?opts([["all","All provinces"],...Object.entries(PROV)],d.p,"My provinces"):opts(Object.entries(PROV),d.p,"All provinces")}</select></div>
+  ${d.g==="company"&&S.regions.length&&!d.p?'<p class="meta">Companies are listed by head office, so all of them show here. Most hire across Canada.</p>':""}
   <p class="meta">This is a growing list, not every organization in Canada. Being listed does not mean an event is planned, or that the organization is linked to buildAbridge.</p><div id="dlist">${dirList()}</div>`;
 }
 const link=(u,t)=>u?`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`:"";
 function orgPage(key){
   const d=BYKEY[key];if(!d)return"";const ev=upcoming(key),past=all().filter(e=>e.end<=Date.now()&&e.hosts.includes(key)).sort((a,b)=>b.start-a.start).slice(0,5),on=S.follow.includes(key),clubs=DIR.filter(x=>x.uni===key);
-  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0"><div class="av" style="background:${col(d.name)}" aria-hidden="true">${esc(ini(d.name))}</div><div><h2 style="margin:0">${esc(d.name)}</h2><div class="meta">${esc(kindOf(d))}<br>📍 ${esc(whereOf(d))}</div></div></div>
+  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0">${avatar(d.name)}<div><h2 style="margin:0">${esc(d.name)}</h2><div class="meta">${esc(kindOf(d))}<br>📍 ${esc(whereOf(d))}</div></div></div>
   ${d.uni?`<p>Based at <button class="chip" data-org="${d.uni}">${esc(BYKEY[d.uni].name)}</button></p>`:""}
   <div class="row"><button class="btn ${on?"alt":""}" data-follow="${key}">${on?"★ Following":"☆ Follow for new events"}</button></div>
   <h2>Official pages</h2><div class="chips">${link(d.site,"Website")}${link(d.schoolUrl!==d.site?d.schoolUrl:"","Business school")}${link(d.career,"Career centre")}${link(d.careers,"Careers and students")}${link(d.events,"Events")}${link("https://www.linkedin.com/search/results/all/?keywords="+encodeURIComponent(d.name),"Search LinkedIn")}</div>
@@ -375,11 +402,11 @@ function alertsHTML(){
   <h2>Notifications ${un?`(${un} new)`:""}</h2>
   ${S.notes.length?S.notes.map(n=>`<div class="card n ${n.read?"read":""}"><div class="b" data-open="${n.eventId}" role="button" tabindex="0"><h3>${esc(n.title)}</h3><div class="meta">${esc(n.body)}</div><div class="meta">${new Date(n.at).toLocaleString()} · ${esc(n.rule||"")}</div></div></div>`).join(""):'<div class="empty">Nothing yet.</div>'}`;
 }
-const REMIND="Reminders show here only while buildAbridge is open. To be reminded any time, open the event and tap 📅 Add to calendar.";
+const REMIND="Reminders inside buildAbridge only show while it is open. Tap 📅 Add all to my calendar and your phone or computer calendar will remind you a day before each event and two days before each sign-up deadline, even when buildAbridge is closed. Tap it again after you save more.";
 function savedHTML(){
   const ids=Object.keys(S.saved);const ev=all().filter(e=>ids.includes(e.id)).sort((a,b)=>a.start-b.start);
   const up=ev.filter(e=>e.end>Date.now()),past=ev.filter(e=>e.end<=Date.now());
-  return`<h2>Upcoming</h2>${up.length?up.map(card).join("")+`<p class="meta">${REMIND}</p>`:`<div class="empty">Tap ☆ on any event to save it.<br>${REMIND}</div>`}
+  return`${up.length||S.jobs.length?`<div class="row"><button class="btn" data-act="icsall">📅 Add all to my calendar</button></div>`:""}<h2>Upcoming</h2>${up.length?up.map(card).join("")+`<p class="meta">${REMIND}</p>`:`<div class="empty">Tap ☆ on any event to save it.<br>${REMIND}</div>`}
   <h2>Co-op and internships</h2>${S.jobs.length?PROGS.filter(p=>S.jobs.includes(p.id)).map(progCard).join(""):'<div class="empty">Tap ☆ on a co-op or internship to save it. If the host gives dates, buildAbridge tells you when applications open or are about to close, the next time you have it open.</div>'}
   ${past.length?`<h2>Past</h2>${past.map(card).join("")}`:""}`;
 }
@@ -395,7 +422,7 @@ function profileHTML(){
   <h2>Interests</h2><div class="meta">Topics (used for suggestions, nothing is hidden)</div><div class="chips">${CATEGORIES.map(c=>`<button class="chip ${S.cats.includes(c)?"on":""}" data-cat="${c}">${c}</button>`).join("")}</div>
   <div class="meta">Hosts</div><div class="chips">${Object.entries(FIRM_TYPES).map(([k,v])=>`<button class="chip ${S.firmTypes.includes(k)?"on":""}" data-fty="${k}">${v}</button>`).join("")}</div>
   <div class="meta">Event types</div><div class="chips">${EVENT_TYPES.map(t=>`<button class="chip ${S.eventTypes.includes(t)?"on":""}" data-ety="${t}">${t}</button>`).join("")}</div>
-  <h2>Notifications</h2><p class="meta">Alerts are checked only while buildAbridge is open. It cannot reach you when it is closed.</p>
+  <h2>Notifications</h2><p class="meta">Alerts are checked only while buildAbridge is open. For reminders when it is closed, save events and tap 📅 Add all to my calendar under Saved.</p>
   <div class="row"><button class="btn alt" data-act="askpush">${S.notify.push?"✅ Browser notifications on":"Enable browser notifications"}</button></div>
   <label><input type="checkbox" id="quiet" ${S.quiet.on?"checked":""} style="width:auto"> Quiet hours (${S.quiet.from}:00–${S.quiet.to}:00)</label>
   <h2>Post an event</h2><p class="meta">Know about an event? Add it here and your matching alerts will fire. For now it is only visible on this device.</p>
@@ -427,7 +454,7 @@ function fromHash(){const m=/^#(event|org|job)=(.+)$/.exec(location.hash);if(m){
 function detail(id){
   const e=all().find(x=>x.id===id),st=S.saved[id],el=eligibility(e,S.uni,S.year);
   const same=all().filter(x=>x.org===e.org&&x.id!==e.id&&x.end>Date.now()).slice(0,2),row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,none='<span class="meta">Not stated by the host</span>';
-  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0"><div class="av" style="background:${col(e.org)}" aria-hidden="true">${esc(ini(e.org))}</div><div><h2 style="margin:0">${esc(e.title)}</h2><div class="meta">${esc(e.org)}</div></div></div>
+  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0">${avatar(e.org)}<div><h2 style="margin:0">${esc(e.title)}</h2><div class="meta">${esc(e.org)}</div></div></div>
   <span class="badge">${esc(e.type)}</span>${e.prov?"":'<span class="badge">Added by you</span>'}${e.food?'<span class="badge">🍕 Food</span>':""}
   <p>${esc(e.desc)}</p>
   ${row("When",`<b>${esc(when(e))}${e.allDay?"":" – "+fmtT(e.end,e.tz)+zone(e)}</b>${e.allDay?" (see the event page for times)":""}`)}
@@ -520,11 +547,14 @@ document.addEventListener("click",async ev=>{
   if(d.del!==undefined){S.alerts.splice(+d.del,1);save();renderMain();return}
   switch(d.act){
    case"filters":filterSheet();break;
+   case"icsall":dlSaved();break;
    case"clearall":Object.assign(ui,{q:"",ftype:"",etype:"",fmt:"",when:"any",f:{}});renderMain();break;
    case"clearf":ui.f={};ui.etype="";filterSheet();renderMain();break;
    case"jobwide":ui.job.wide=true;renderMain(true);break;
    case"jobnarrow":ui.job.wide=false;window.scrollTo(0,0);renderMain(true);break;
    case"wide":ui.wide=true;renderMain(true);break;
+   case"closed":ui.closed=true;renderMain(true);break;
+   case"open":ui.closed=false;window.scrollTo(0,0);renderMain(true);break;
    case"narrow":ui.wide=false;window.scrollTo(0,0);renderMain(true);break;
    case"newalert":alertForm();break;
    case"savealert":{syncAF();const f=_af;
@@ -561,7 +591,7 @@ document.addEventListener("change",e=>{
   if(d.set){S[d.set]=e.target.value;save();if(ui.tab==="profile"&&!$(".modal"))renderMain()}
   if(d.f||d.ftype){d.f?ui.f[d.f]=e.target.value:ui.etype=e.target.value;renderMain();$("#fgo").textContent="Show "+filtered().length+" events"}
   if(d.jp){ui.job.p=e.target.value;$("#plist").innerHTML=progList()}
-  if(d.dp){ui.dir.p=e.target.value;$("#dlist").innerHTML=dirList()}
+  if(d.dp){ui.dir.p=e.target.value;renderMain()}
   if(e.target.id==="virt"){S.virtual=e.target.checked;save();if(ui.tab==="profile")renderMain()}
   if(e.target.id==="quiet"){S.quiet.on=e.target.checked;save()}
 });

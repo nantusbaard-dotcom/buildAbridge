@@ -18,7 +18,7 @@ const OPEN={
 const rows=t=>t.trim().split("\n").map(l=>l.split("|").map(x=>x.trim()));
 const alt=x=>x?x.split(";").map(y=>y.trim()).filter(Boolean):[];
 const DIR=[
-  ...rows(COMPANY_ROWS).map(r=>({key:"c:"+r[0],group:"company",name:r[1],alias:alt(r[2]),sectors:r[3].split("+"),city:r[4],provs:[r[5]],site:r[6],careers:r[7]})),
+  ...rows(COMPANY_ROWS).map(r=>({key:"c:"+r[0],group:"company",name:r[1],alias:alt(r[2]),sectors:r[3].split("+"),city:r[4],provs:r[5].split(","),site:r[6],careers:r[7]})),
   ...rows(UNIVERSITY_ROWS).map(r=>({key:"u:"+r[0],group:"university",name:r[1],alias:alt(r[2]),city:r[3],provs:[r[4]],site:r[5],school:r[6],schoolUrl:r[7],career:r[8],events:r[9]})),
   ...rows(ORGANIZATION_ROWS).map(r=>({key:"o:"+r[0],group:r[3]==="club"?"club":"org",name:r[1],alias:alt(r[2]),kind:r[3],field:r[4],city:r[5],provs:r[6]==="ALL"?["BC","AB","SK","MB","ON","QC","NB","NS","PE","NL"]:r[6].split(","),uni:r[7]?"u:"+r[7]:"",site:r[8],events:r[9]}))
 ];
