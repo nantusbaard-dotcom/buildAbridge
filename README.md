@@ -14,6 +14,7 @@ Accounting, finance and business student events across Canada, linked to the com
 | `directory.js` | Links events to profiles, and works out topics and who can attend |
 | `app.js`, `styles.css`, `index.html` | The site |
 | `sw.js`, `manifest.json`, `icon.svg` | Installing on a phone, and offline use where the browser allows it |
+| `sitemap.xml` | Tells search engines which page to list |
 | `check-programs.js` | Finds mistakes in the co-op and internship list: `node check-programs.js programs.js` |
 | `check-events.js` | Finds mistakes and duplicates: `node check-events.js events.js` |
 

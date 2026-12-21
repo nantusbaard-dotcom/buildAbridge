@@ -21,7 +21,7 @@ const ALL_PROV = ["BC","AB","SK","MB","ON","QC","NB","NS","PE","NL"], ATL = ["NB
 const PWC = "https://jobs-ca.pwc.com/ca/en/event/";
 const PWC_CHAT = "20-minute in-person coffee chats with a PwC Canada team member, ahead of spring recruitment. Spots are limited: you apply to attend, and the exact location is sent to selected students. For students of this university.";
 const ACE = "https://kpmg.com/ca/en/careers/students/student-programs/kpmg-ace-the-case.html";
-const ACE_TXT = "Local round of KPMG's national student case competition. For students in first to third year of an undergraduate business or STEM program at a Canadian school. Time and venue are not published yet.";
+const ACE_TXT = "Local round of KPMG's national case competition for students. Open to business and STEM undergraduates in years 1 to 3 at Canadian schools. Time and venue are not published yet.";
 const BC_INFO = "One-hour virtual session on the CPA program, with a live Q&A with CPABC staff.";
 const ATL_INFO = "Virtual session on the CPA designation, eligibility and how to apply, from the CPA Atlantic School.";
 const CFAM = "https://cfamontreal.org/en/event/", CFAT = "https://cfatoronto.ca/programming/upcoming-events/";

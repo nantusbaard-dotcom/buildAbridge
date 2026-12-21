@@ -243,7 +243,7 @@ function renderMain(keepBar){
     const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length,rec=!ui.q&&!active()&&!ui.ftype&&!ui.fmt&&!ui.sort&&ui.when==="any"?recommended():[];
     if(rec.length)h+=`<div class="day">Suggested for you</div>${rec.map(card).join("")}<hr>`;
     h+=`<div class="meta" style="margin-bottom:4px">${ev.length} upcoming event${ev.length===1?"":"s"}</div>`;
-    h+=`<div class="meta">Real events, checked ${CHECKED}. Always confirm on the host's page.</div>`;
+    h+=`<div class="meta">Real events, checked ${CHECKED}. Always confirm on the host's page. buildAbridge is independent and not affiliated with the hosts.</div>`;
     h+=missingHTML();
     h+=listHTML(ev);
     if(more>0)h+=`<button class="btn alt" data-act="wide" style="width:100%">Show ${more} more outside your provinces and interests</button>`;
@@ -334,7 +334,7 @@ function dirHTML(){
   return`<input id="dq" type="search" placeholder="Search the directory" aria-label="Search the directory" value="${esc(d.q)}">
   <div class="drops">${drop("dg","Type",Object.entries(GROUPS),d.g)}${d.g==="company"?drop("ds","Industry",[["","All industries"],...Object.entries(SECTORS)],d.s):""}
   <select data-dp="1" aria-label="Province">${opts(Object.entries(PROV),d.p,"All provinces")}</select></div>
-  <p class="meta">This is a growing list, not every organization in Canada. Being listed does not mean an event is planned.</p><div id="dlist">${dirList()}</div>`;
+  <p class="meta">This is a growing list, not every organization in Canada. Being listed does not mean an event is planned, or that the organization is linked to buildAbridge.</p><div id="dlist">${dirList()}</div>`;
 }
 const link=(u,t)=>u?`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`:"";
 function orgPage(key){
@@ -401,7 +401,7 @@ function profileHTML(){
   <h2>Post an event</h2><p class="meta">Know about an event? Add it here and your matching alerts will fire. For now it is only visible on this device.</p>
   <button class="btn" data-act="submit">＋ Submit an event</button>
   <h2>Data</h2><div class="row"><button class="btn alt" data-act="reset">Reset all my data</button></div>
-  <p class="meta">Everything is stored on this device only. buildAbridge is independent and not affiliated with or endorsed by any listed firm.</p>`;
+  <p class="meta">Everything is stored on this device only.</p>`;
 }
 
 /* ---------- modals ---------- */
