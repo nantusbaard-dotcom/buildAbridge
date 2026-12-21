@@ -14,7 +14,7 @@ CPA Atlantic information sessions|https://cpaatlantic.ca/information-sessions/|N
 CPA Atlantic networking nights|https://cpaatlantic.ca/cpa-professional-panel-networking-nights/|NB,NS,PE,NL|page
 CFA Montréal events|https://cfamontreal.org/en/events/|QC|page
 CFA Society Toronto events|https://cfatoronto.ca/programming/upcoming-events/|ON|page
-CFA Society Vancouver events|https://www.cfasociety.org/vancouver/upcoming-events|BC|browser
+CFA Society Vancouver events|https://www.cfasociety.org/vancouver/society-events/upcoming-events|BC|browser
 CFA Society Calgary events|https://www.cfasociety.org/calgary/events/calendar|AB|browser
 CFA Society Winnipeg events|https://cfasociety.org/winnipeg/society-events/upcoming-events|MB|browser
 CFA Society Atlantic Canada events|https://www.cfasociety.org/atlanticcanada/society-events/upcoming-events|NB,NS,PE,NL|browser
@@ -23,13 +23,13 @@ Saint Mary's business career fair|https://www.smu.ca/cel/business-future-career-
 Volta startup events (Halifax)|https://voltaeffect.com/events/|NS|browser
 Halifax Chamber of Commerce events|https://halifaxchamber.com/events/|NS|page
 Waterloo School of Accounting and Finance events|https://uwaterloo.ca/school-of-accounting-and-finance/events|ON|page
-Western University career events|https://connect.uwo.ca/events/EventList.htm|ON|browser
+Western University career events|https://connect.uwo.ca/events/EventList.htm|ON|blocked
 Carleton Sprott School of Business events|https://sprott.carleton.ca/events/|ON|page
 Rotman Commerce Accounting Society|https://rcasuoft.com/|ON|page
 McGill Desautels events|https://www.mcgill.ca/desautels/events/calendar/upcoming|QC|page
 HEC Montréal events|https://www.hec.ca/en/events|QC|page
 Alberta School of Business events|https://www.ualberta.ca/en/business/events/index.html|AB|blocked
-SFU Beedie events|https://www.sfu.ca/beedie/news/events.html|BC|page
+SFU Beedie events|https://www.sfu.ca/beedie/news/events.html|BC|browser
 PwC Canada student events|https://jobs-ca.pwc.com/ca/en/events|ALL|data
 BMO student events|https://jobs.bmo.com/ca/en/student-events|ALL|browser
 BDO Canada campus calendar|https://www.bdo.ca/careers/students/campus-calendar|ALL|blocked
