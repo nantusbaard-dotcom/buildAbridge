@@ -1,0 +1,35 @@
+# Posts a weekly summary as an issue. GitHub then emails it to the owner and anyone following the project.
+name: Weekly email
+on:
+  schedule:
+    - cron: "17 14 * * 1" # Mondays, 10:17 a.m. in Halifax (11:17 a.m. in summer), after the 9 a.m. event check
+  workflow_dispatch: # adds a "Run workflow" button
+permissions:
+  contents: read
+  issues: write
+concurrency: weekly-email
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Write and post the summary
+        run: |
+          set -euo pipefail
+          git clone -q "https://github.com/$GH_REPO" site
+          mkdir old out
+          # Compare with the lists as they were at the last email, or a week ago
+          since=$(gh issue list --state all --label weekly-update --limit 1 --json createdAt --jq '.[0].createdAt // empty')
+          commit=$(git -C site rev-list -1 --before="${since:-7 days ago}" HEAD)
+          before=""
+          if [ -n "$commit" ]; then
+            before="$PWD/old"
+            for f in events.js programs.js; do git -C site show "$commit:$f" > "old/$f" 2>/dev/null || rm -f "old/$f"; done
+          fi
+          node site/weekly-email.js "$before" out "$OWNER"
+          gh label create weekly-update --description "Weekly summary" --force
+          gh issue create --title "$(cat out/title.txt)" --body-file out/body.md --label weekly-update --assignee "$OWNER"
