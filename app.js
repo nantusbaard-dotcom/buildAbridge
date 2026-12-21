@@ -17,8 +17,25 @@ const S={
   notify:load("notify",{push:false}),quiet:load("quiet",{on:false,from:22,to:7}),
   uni:load("uni",""),year:load("year",""),city:load("city",""),program:load("program",""),cats:load("cats",[]),follow:load("follow",[]),snap:load("snap",null),jobs:load("jobs",[])
 };
+if(S.mine.some(e=>e.sample)){ // test events made by the old demo button
+  const bad=S.mine.filter(e=>e.sample).map(e=>e.id);S.mine=S.mine.filter(e=>!e.sample);S.notes=S.notes.filter(n=>!bad.includes(n.eventId));for(const id of bad)delete S.saved[id];
+}
 const save=()=>{for(const k in S)localStorage.setItem("mu_"+k,JSON.stringify(S[k]))};
-let ui={tab:"discover",sec:"events",job:{who:"",s:"",p:"",q:"",wide:false},q:"",ftype:"",etype:"",fmt:"",when:"any",view:"list",month:new Date(),day:null,wide:false,f:{},dir:{g:"company",s:"",p:"",q:""}};
+let ui={tab:"discover",sec:"events",job:{who:"",s:"",p:"",q:"",wide:false},q:"",ftype:"",etype:"",fmt:"",when:"any",sort:"",view:"list",month:new Date(),day:null,wide:false,f:{},dir:{g:"company",s:"",p:"",q:""}};
+
+/* ---------- search ---------- */
+// Company, school and club names count as one phrase, so "u of t" and "ey" find the right host. Other words match from their first letter
+const NAMES=Object.keys(BYNAME).sort((a,b)=>b.length-a.length),SKIP=new Set("a an and at event events for from in near of on the with".split(" "));
+let parsed={};
+function parseQ(q){
+  if(parsed.q===q)return parsed;
+  let s=" "+norm(q)+" ";const names=[];
+  for(const n of NAMES)if(s.includes(" "+n+" ")){names.push(n);s=s.replace(" "+n+" ","  ")}
+  let words=s.split(" ").filter(Boolean);const main=words.filter(w=>!SKIP.has(w));if(main.length||names.length)words=main;
+  return parsed={q,names,words:words.map(w=>w.length<3?" "+w+" ":" "+(w.length>4&&/[^s]s$/.test(w)?w.slice(0,-1):w))};
+}
+function found(x,q){const p=parseQ(q),h=" "+x.hay+" ";return p.names.every(n=>x.hosts.includes(BYNAME[n])||h.includes(" "+n+" "))&&p.words.every(w=>h.includes(w))}
+const BIG4=["c:deloitte","c:ey","c:kpmg","c:pwc"],BIG="big 4 big four big4";
 
 /* ---------- real events (from events.js) ---------- */
 // Turns a wall-clock time in a given time zone into a timestamp
@@ -27,7 +44,7 @@ function zoned(wall,tz){
   const off=t=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:tz,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"}).formatToParts(t).map(x=>[x.type,x.value]));return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-t};
   return g-off(g-off(g));
 }
-function enrich(e){const x={...e,uni:uniOf(e),hosts:hostsOf(e)};x.catList=catsOf(x);x.hay=norm([e.title,e.org,e.city,e.venue,e.type,e.desc,...(e.regions||[e.region]),...x.catList,...x.hosts.flatMap(k=>[BYKEY[k].name,...BYKEY[k].alias])].join(" "));return x}
+function enrich(e){const x={...e,uni:uniOf(e),hosts:hostsOf(e)};x.catList=catsOf(x);x.hay=norm([e.title,e.org,e.city,e.venue,e.type,e.desc,FIRM_TYPES[e.orgType],e.orgType==="big4"?BIG:"",e.format==="virtual"?"virtual online":"",...(e.regions||[e.region]),...x.catList,...x.hosts.flatMap(k=>[BYKEY[k].name,...BYKEY[k].alias])].join(" "));return x}
 const REAL=EVENTS.map(e=>enrich({...e,regions:e.prov.map(p=>PROV[p]),
   start:zoned(e.allDay?e.from+"T09:00":e.from,e.tz),end:zoned(e.allDay?e.to+"T23:59":e.to,e.tz),
   deadline:e.deadline?zoned(e.deadline.length>10?e.deadline:e.deadline+"T23:59",e.tz):null}));
@@ -51,7 +68,7 @@ function matches(r,e){
   if(r.firmTypes.length&&!r.firmTypes.includes(e.orgType))return false;
   if(r.eventTypes.length&&!r.eventTypes.includes(e.type))return false;
   if(r.cats?.length&&!r.cats.some(c=>e.catList.includes(c)))return false;
-  if(r.keyword&&!e.hay.includes(norm(r.keyword)))return false;
+  if(r.keyword&&!found(e,r.keyword))return false;
   return true;
 }
 const F_OPEN={yes:"Confirmed open to me",everyone:"Open to everyone",students:"Open to students at any university",mine:"Events at my university",hide:"Hide events I can't attend",restricted:"Restricted, members or invitation",unclear:"Eligibility not stated"};
@@ -77,8 +94,21 @@ function filtered(wide=ui.wide){
     ev=ev.filter(e=>f.open==="yes"?el(e)==="yes":f.open==="mine"?S.uni&&e.uni===S.uni:f.open==="hide"?el(e)!=="no":f.open==="restricted"?["university","program","group","members","invited","participating"].includes(o(e)):o(e)===f.open)}
   if(ui.q){const q=norm(ui.q); // a city name means the place, so "montreal" does not bring up every Bank of Montreal event
     if(all().some(e=>e.city&&norm(e.city)===q))ev=ev.filter(e=>norm([e.city,e.title,e.org].join(" ")).includes(q));
-    else for(const w of q.split(" "))ev=ev.filter(e=>e.hay.includes(w))}
+    else if(q)ev=ev.filter(e=>found(e,ui.q))}
+  if(ui.sort){const r=e=>dlRank(e);return ev.sort((a,b)=>r(a)-r(b)||(r(a)?a.start-b.start:a.deadline-b.deadline))}
   return ev.sort((a,b)=>a.start-b.start);
+}
+const dlRank=e=>!e.deadline?1:e.deadline>Date.now()?0:2;
+// What is narrowing the list, in words
+function filterNames(){const f=ui.f;return[ui.q&&`“${ui.q}”`,ui.ftype&&ui.ftype!=="all"&&FIRM_TYPES[ui.ftype],ui.etype&&ui.etype!=="all"&&ui.etype,ui.fmt&&(ui.fmt==="virtual"?"Virtual":"In person"),f.cat,f.prov,f.city,f.host&&BYKEY[f.host].name,f.open&&F_OPEN[f.open],f.cost&&(f.cost==="free"?"Free":"Paid"),f.dl&&"Registration deadline"].filter(Boolean)}
+const filterNote=()=>{const n=filterNames();return n.length?`<div class="banner"><div>Showing only: ${n.map(esc).join(" · ")}</div><button class="chip" data-act="clearall">Clear filters</button></div>`:""};
+// Firms and schools the visitor is looking for that have nothing listed
+function missingHTML(){
+  let k=[];
+  if(ui.q){const p=parseQ(ui.q);k=p.names.map(n=>BYNAME[n]);if(!k.length&&norm(ui.q).length>2&&!filtered(true).length){k=DIR.filter(d=>found(d,ui.q)).map(d=>d.key);if(k.length>3)k=[]}}
+  else if(ui.ftype==="big4")k=BIG4;
+  k=[...new Set(k)].filter(x=>!upcoming(x).length);
+  return k.length?`<div class="banner"><div>No events listed right now from ${k.map(x=>esc(BYKEY[x].name)).join(", ")}. Open a profile for official pages.</div>${k.map(x=>`<button class="chip" data-org="${x}">${esc(BYKEY[x].name)} ›</button>`).join(" ")}</div>`:"";
 }
 /* A few suggestions from the visitor's university, province, interests and follows */
 function recommended(){
@@ -141,7 +171,7 @@ function ics(e){
   return["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//buildAbridge//EN","BEGIN:VEVENT","UID:"+e.id+"@meetup",
    "DTSTAMP:"+z(Date.now()),...(e.allDay?["DTSTART;VALUE=DATE:"+e.from.replace(/-/g,""),"DTEND;VALUE=DATE:"+new Date(Date.parse(e.to)+DAY).toISOString().slice(0,10).replace(/-/g,"")]:["DTSTART:"+z(e.start),"DTEND:"+z(e.end)]),"SUMMARY:"+x(e.org+": "+e.title),
    "LOCATION:"+x([e.venue,e.format==="virtual"?"":e.city,e.format==="virtual"?"":area(e)].filter(Boolean).join(", ")),"DESCRIPTION:"+x(e.desc+(e.url&&e.url!=="#"?"\nRegister: "+e.url:"")),
-   "END:VEVENT","END:VCALENDAR"].join("\r\n");
+   "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+x(e.title),"TRIGGER:-P1D","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
 }
 function dl(e){const b=new Blob([ics(e)],{type:"text/calendar"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=e.title.replace(/\W+/g,"_")+".ics";a.click()}
 
@@ -151,14 +181,14 @@ function card(e){
   return`<div class="card"><div class="av" style="background:${col(e.org)}" aria-hidden="true">${esc(ini(e.org))}</div>
   <div class="b" data-open="${e.id}" role="button" tabindex="0"><h3>${esc(e.title)}</h3>
   <div class="meta">${esc(e.org)} · ${esc(when(e))}</div>
-  <div class="meta">${esc(place(e))}</div>
-  <span class="badge">${esc(e.type)}</span>${el==="no"?`<span class="badge r">${e.uni&&e.uni!==S.uni?"Only for "+esc(BYKEY[e.uni].name)+" students":"Not open to your year"}</span>`:e.open==="university"||e.open==="program"||e.open==="group"||e.open==="participating"?`<span class="badge g">${OPEN[e.open]}</span>`:e.open?`<span class="badge">${OPEN[e.open]}</span>`:""}${e.cost==="free"?'<span class="badge">Free</span>':""}${isNew?'<span class="badge w">New</span>':""}${soon?'<span class="badge w">RSVP closing soon</span>':""}${e.deadline&&e.deadline<Date.now()?'<span class="badge w">Registration closed</span>':""}${e.food?'<span class="badge">🍕 Food</span>':""}${e.sample?'<span class="badge w">Demo</span>':""}</div>
-  <button class="save" data-save="${e.id}" aria-label="${st?"Unsave":"Save"} event">${st?"★":"☆"}</button></div>`;
+  <div class="meta">${esc(place(e))}</div>${e.deadline>Date.now()&&!soon?`<div class="meta">✍️ Sign up by ${esc(fmtD(e.deadline,e.tz))}</div>`:""}
+  <span class="badge">${esc(e.type)}</span>${el==="no"?`<span class="badge r">${e.uni&&e.uni!==S.uni?"Only for "+esc(BYKEY[e.uni].name)+" students":"Not open to your year"}</span>`:e.open==="university"||e.open==="program"||e.open==="group"||e.open==="participating"?`<span class="badge g">${OPEN[e.open]}</span>`:e.open?`<span class="badge">${OPEN[e.open]}</span>`:""}${e.cost==="free"?'<span class="badge">Free</span>':""}${isNew?'<span class="badge w">New</span>':""}${soon?'<span class="badge w">Sign up by '+esc(fmtD(e.deadline,e.tz))+'</span>':""}${e.deadline&&e.deadline<Date.now()?'<span class="badge w">Registration closed</span>':""}${e.food?'<span class="badge">🍕 Food</span>':""}</div>
+  <button class="save" data-save="${e.id}" aria-label="${st?"Unsave":"Save"} ${esc(e.org)}: ${esc(e.title)}">${st?"★":"☆"}</button></div>`;
 }
 function listHTML(ev){
-  if(!ev.length)return`<div class="empty"><div style="font-size:40px">🔍</div><p>Nothing matches yet.</p><p>Want us to ping you when something comes up?</p><button class="btn" data-act="newalert">Create an alert</button></div>`;
+  if(!ev.length)return`<div class="empty"><div style="font-size:40px">🔍</div><p>Nothing matches yet.</p>${filterNames().length||ui.when!=="any"?'<button class="btn" data-act="clearall">Clear filters</button> ':""}<button class="btn alt" data-act="newalert">Create an alert</button></div>`;
   let out="",last="";
-  for(const e of ev){const l=dayLabel(e.start);if(l!==last){out+=`<div class="day">${l}</div>`;last=l}out+=card(e)}
+  for(const e of ev){const l=ui.sort?["Sign-up closing first","No sign-up deadline given","Sign-up closed"][dlRank(e)]:dayLabel(e.start);if(l!==last){out+=`<div class="day">${l}</div>`;last=l}out+=card(e)}
   return out;
 }
 const SOURCES=rows(SOURCE_ROWS).map(r=>({name:r[0],url:r[1],provs:r[2]==="ALL"?null:r[2].split(",").map(p=>PROV[p]),how:r[3]}));
@@ -176,13 +206,18 @@ function renderBar(){
   if(ui.sec!=="events"){const j=ui.job;
     b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="jq" type="search" placeholder="Search company, school or city" value="${esc(j.q)}" aria-label="Search co-op and internships"><select data-jp="1" aria-label="Province" style="width:auto;max-width:45%">${opts(Object.entries(PROV),j.p,S.regions.length?"My provinces":"All provinces")}</select></div>
     <div class="scroll">${chips([["","All"],["emp","Employers"],["school","Schools"]],j.who,"data-jw")}${j.who==="school"?"":chips(Object.entries(SECTORS).filter(([k])=>PROGS.some(p=>inSec(p)&&p.o.sectors?.includes(k))),j.s,"data-js")}</div>`;
-    $("#jq").oninput=e=>{j.q=e.target.value;$("#plist").innerHTML=progList()};return}
+    $("#jq").oninput=e=>{j.q=e.target.value;$("#plist").innerHTML=progList()};press();return}
   const n=active();
   b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="q" type="search" placeholder="Search company, university or city" value="${esc(ui.q)}" aria-label="Search events"><button class="chip ${n?"on":""}" data-act="filters" style="white-space:nowrap">Filters${n?" ("+n+")":""}</button></div>
   <div class="scroll">${chips([...(S.firmTypes.length?[["","My firms"],["all","All hosts"]]:[["","All hosts"]]),...Object.entries(FIRM_TYPES)],ui.ftype,"data-ft")}</div>
-  <div class="scroll">${chips([["any","Any date"],["week","This week"],["month","This month"]],ui.when,"data-wh")}${chips([["","Any format"],["virtual","Virtual"],["in","In person"]],ui.fmt,"data-fm")}</div>`;
+  <div class="scroll"><button class="chip ${ui.sort?"on":""}" data-so="1">⏳ Sign-up closing first</button>${chips([["any","Any date"],["week","This week"],["month","This month"]],ui.when,"data-wh")}${chips([["","Any format"],["virtual","Virtual"],["in","In person"]],ui.fmt,"data-fm")}</div>`;
   const q=$("#q");q.oninput=()=>{ui.q=q.value;renderMain(true)};
 }
+/* ---------- keyboard and screen reader help ---------- */
+const TOGGLES=["reg","fty","ety","cat","afr","aff","afe","afc","ft","wh","fm","so","dg","ds","jw","js","toggle"];
+const press=()=>{for(const b of document.querySelectorAll("button.chip"))if(TOGGLES.some(k=>k in b.dataset))b.setAttribute("aria-pressed",b.classList.contains("on"))};
+// Redrawing replaces the button that was pressed, so remember it and go back to it
+const spot=()=>{const a=document.activeElement;if(!a||a===document.body||a.tagName==="INPUT")return null;if(a.id)return"#"+a.id;const d=Object.entries(a.dataset);return d.length?a.tagName.toLowerCase()+d.map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(""):null};
 const opts=(list,cur,first)=>`<option value="">${first}</option>`+list.map(([v,l])=>`<option value="${esc(v)}" ${String(cur)===String(v)?"selected":""}>${esc(l)}</option>`).join("");
 function filterSheet(){
   const f=ui.f,live=all().filter(e=>e.end>Date.now()),uniq=a=>[...new Set(a)].filter(Boolean).sort((x,y)=>x.localeCompare(y)),hosts=[...new Set(live.flatMap(e=>e.hosts))].map(k=>[k,BYKEY[k].name]).sort((a,b)=>a[1].localeCompare(b[1]));
@@ -200,14 +235,15 @@ function filterSheet(){
   <div class="row"><button class="btn alt" data-act="clearf">Clear</button><button class="btn" data-close="1" id="fgo">Show ${filtered().length} events</button></div>`);
 }
 function renderMain(keepBar){
-  const m=$("#app");let h="";
+  const m=$("#app"),at=spot();let h="";
   $("#loc").textContent=S.regions.length?"📍 "+S.regions.join(", "):"📍 All of Canada";
   if(ui.tab==="discover"&&ui.sec!=="events")h=progsHTML();
   if(ui.tab==="discover"&&ui.sec==="events"){
-    const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length,rec=!ui.q&&!active()&&!ui.ftype&&!ui.fmt&&ui.when==="any"?recommended():[];
+    const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length,rec=!ui.q&&!active()&&!ui.ftype&&!ui.fmt&&!ui.sort&&ui.when==="any"?recommended():[];
     if(rec.length)h+=`<div class="day">Suggested for you</div>${rec.map(card).join("")}<hr>`;
     h+=`<div class="meta" style="margin-bottom:4px">${ev.length} upcoming event${ev.length===1?"":"s"}</div>`;
     h+=`<div class="meta">Real events, checked ${CHECKED}. Always confirm on the host's page.</div>`;
+    h+=missingHTML();
     h+=listHTML(ev);
     if(more>0)h+=`<button class="btn alt" data-act="wide" style="width:100%">Show ${more} more outside your provinces and interests</button>`;
     if(ui.wide&&(S.regions.length||S.firmTypes.length||S.eventTypes.length))h+=`<button class="btn alt" data-act="narrow" style="width:100%">Back to my provinces and interests</button>`;
@@ -224,14 +260,15 @@ function renderMain(keepBar){
    .map(([k,i,l])=>`<button data-tab="${k}" class="${ui.tab===k?"on":""}" ${ui.tab===k?'aria-current="page"':""}><span>${i}</span>${l}${k==="alerts"&&unread?`<b class="dot">${unread}</b>`:""}</button>`).join("");
   if(!keepBar)renderBar();
   const dq=$("#dq");if(dq)dq.oninput=()=>{ui.dir.q=dq.value;$("#dlist").innerHTML=dirList()};
+  press();if(at&&document.activeElement===document.body)$(at)?.focus({preventScroll:true});
 }
 
 /* ---------- co-op and internships (from programs.js) ---------- */
 const TERMS={W:"Winter (Jan–Apr)",S:"Summer (May–Aug)",F:"Fall (Sep–Dec)"};
 const PTZ={BC:"America/Vancouver",AB:"America/Edmonton",SK:"America/Regina",MB:"America/Winnipeg",NB:"America/Halifax",NS:"America/Halifax",PE:"America/Halifax",NL:"America/St_Johns"};
 const PROGS=PROGRAM_LIST.map(p=>{const o=BYKEY[p.org],tz=(p.school&&PTZ[o.provs[0]])||"America/Toronto",at=(d,t)=>d?zoned(d.length>10?d:d+t,tz):null;
-  return{...p,o,tz,provs:p.prov||(p.school?o.provs:null),windows:(p.windows||[]).map(w=>({...w,from:at(w.opens,"T00:00"),till:at(w.closes,"T23:59")})),
-    hay:norm([p.title,o.name,...o.alias,p.city||o.city,p.desc,...(p.prov||o.provs).map(x=>PROV[x]),...(o.sectors||[]).map(x=>SECTORS[x])].join(" "))}});
+  return{...p,o,tz,hosts:[p.org],provs:p.prov||(p.school?o.provs:null),windows:(p.windows||[]).map(w=>({...w,from:at(w.opens,"T00:00"),till:at(w.closes,"T23:59")})),
+    hay:norm([p.title,o.name,...o.alias,p.city||o.city,p.desc,p.kind==="intern"?"":"co-op coop",p.kind==="coop"?"":"internship",BIG4.includes(p.org)?BIG:"",...(p.prov||o.provs).map(x=>PROV[x]),...(o.sectors||[]).map(x=>SECTORS[x])].join(" "))}});
 const progsOf=key=>PROGS.filter(p=>p.org===key);
 // The application window that matters now: the first that has not closed. One with only an opening date counts until 30 days after it
 const windowOf=p=>p.windows.find(w=>(w.till||w.from+30*DAY)>Date.now());
@@ -246,13 +283,13 @@ function progCard(p){const s=progState(p),on=S.jobs.includes(p.id);
   <span class="badge">${KIND[p.kind]}</span>${s.tag?`<span class="badge ${s.soon?"w":""}">${esc(s.tag)}</span>`:""}${p.school?S.uni===p.org?'<span class="badge">Your school</span>':`<span class="badge g">Only for ${esc(p.o.name)} students</span>`:""}</div>
   <button class="save" data-job="${p.id}" aria-label="${on?"Unsave":"Save"} ${esc(p.o.name)}: ${esc(p.title)}">${on?"★":"☆"}</button></div>`}
 const inSec=p=>p.kind==="both"||p.kind===ui.sec;
-function progItems(wide){const j=ui.job,mine=S.regions.map(r=>Object.keys(PROV).find(k=>PROV[k]===r)),words=norm(j.q).split(" ").filter(Boolean);
-  return PROGS.filter(p=>inSec(p)&&(!j.who||(j.who==="school")===!!p.school)&&(!j.s||p.o.sectors?.includes(j.s))&&words.every(w=>p.hay.includes(w))
+function progItems(wide){const j=ui.job,mine=S.regions.map(r=>Object.keys(PROV).find(k=>PROV[k]===r));
+  return PROGS.filter(p=>inSec(p)&&(!j.who||(j.who==="school")===!!p.school)&&(!j.s||p.o.sectors?.includes(j.s))&&found(p,j.q)
     &&(j.p?!p.provs||p.provs.includes(j.p):wide||!mine.length||!p.provs||p.org===S.uni||p.provs.some(x=>mine.includes(x))))
    .sort((a,b)=>{const x=progState(a),y=progState(b);return(b.org===S.uni)-(a.org===S.uni)||x.rank-y.rank||x.at-y.at||a.o.name.localeCompare(b.o.name)})}
 function progList(){const j=ui.job,l=progItems(j.wide),more=j.wide||j.p?0:progItems(true).length-l.length,emp=l.filter(p=>!p.school),sch=l.filter(p=>p.school),part=(t,n,a)=>a.length?`<div class="day">${t} (${a.length})</div>${n?`<div class="meta">${n}</div>`:""}${a.map(progCard).join("")}`:"";
   const own=sch.filter(p=>p.org===S.uni),rest=sch.filter(p=>p.org!==S.uni);
-  const have=new Set(PROGS.filter(inSec).map(p=>p.org)),words=norm(j.q).split(" ").filter(Boolean),pv=j.p,others=DIR.filter(d=>(d.group==="company"?d.careers:d.group==="university"&&d.career)&&!have.has(d.key)&&(!j.who||(j.who==="school")===(d.group==="university"))&&(!j.s||d.sectors?.includes(j.s))&&(!pv||d.group==="company"||d.provs.includes(pv))&&words.every(w=>norm([d.name,...d.alias,d.city].join(" ")).includes(w))).sort((a,b)=>a.name.localeCompare(b.name));
+  const have=new Set(PROGS.filter(inSec).map(p=>p.org)),pv=j.p,others=DIR.filter(d=>(d.group==="company"?d.careers:d.group==="university"&&d.career)&&!have.has(d.key)&&(!j.who||(j.who==="school")===(d.group==="university"))&&(!j.s||d.sectors?.includes(j.s))&&(!pv||d.group==="company"||d.provs.includes(pv))&&found(d,j.q)).sort((a,b)=>a.name.localeCompare(b.name));
   return(l.length?part("Your school","",own)+part("Employers","",emp)+part(own.length?"Other schools":"Schools","A school's program is only for its own students.",rest):`<div class="empty">Nothing matches. Try another province or clear the search.</div>`)
    +(more>0?`<button class="btn alt" data-act="jobwide" style="width:100%">Show ${more} more outside your provinces</button>`:"")+(j.wide&&S.regions.length&&!j.p?'<button class="btn alt" data-act="jobnarrow" style="width:100%">Back to my provinces</button>':"")
    +(others.length?`<details class="card"><summary><b>Check ${others.length} more careers page${others.length===1?"":"s"}</b></summary><p class="meta">Official pages of other companies and schools in the Directory. We have not confirmed that they offer ${ui.sec==="coop"?"co-ops":"internships"}.</p>${others.map(d=>`<div style="padding:8px 0"><a href="${esc(d.careers||d.career)}" target="_blank" rel="noopener noreferrer">${esc(d.name)} ↗</a></div>`).join("")}</details>`:"")}
@@ -282,11 +319,12 @@ function checkJobs(){const now=Date.now();
 const GROUPS={company:"Companies",university:"Universities",org:"Associations",club:"Student clubs",follow:"★ Following"};
 const kindOf=d=>d.group==="company"?d.sectors.map(s=>SECTORS[s]).join(", "):d.group==="university"?(d.school||"University or college"):[KINDS[d.kind],d.field].filter(Boolean).join(" · ");
 const whereOf=d=>[d.city,d.provs.length===10?"All provinces":d.provs.map(p=>PROV[p]).join(", ")].filter(Boolean).join(", ");
+for(const d of DIR){d.hosts=[d.key];d.hay=norm([d.name,...d.alias,kindOf(d),whereOf(d),d.uni?BYKEY[d.uni].name:"",BIG4.includes(d.key)?BIG:""].join(" "))}
 const orgCard=d=>{const n=upcoming(d.key).length,on=S.follow.includes(d.key);return`<div class="card"><div class="av" style="background:${col(d.name)}" aria-hidden="true">${esc(ini(d.name))}</div><div class="b" data-org="${d.key}" role="button" tabindex="0"><h3>${esc(d.name)}</h3><div class="meta">${esc(kindOf(d))}</div><div class="meta">📍 ${esc(whereOf(d))}</div>${n?`<span class="badge">${n} upcoming event${n===1?"":"s"}</span>`:""}</div><button class="save" data-follow="${d.key}" aria-label="${on?"Unfollow":"Follow"} ${esc(d.name)}">${on?"★":"☆"}</button></div>`};
 function dirItems(){
-  const d=ui.dir,q=norm(d.q);
+  const d=ui.dir;
   return DIR.filter(x=>d.g==="follow"?S.follow.includes(x.key):x.group===d.g)
-   .filter(x=>(!d.s||x.sectors?.includes(d.s))&&(!d.p||x.provs.includes(d.p))&&(!q||norm([x.name,...x.alias,kindOf(x),whereOf(x),x.uni?BYKEY[x.uni].name:""].join(" ")).includes(q)))
+   .filter(x=>(!d.s||x.sectors?.includes(d.s))&&(!d.p||x.provs.includes(d.p))&&found(x,d.q))
    .sort((a,b)=>a.name.localeCompare(b.name));
 }
 const dirList=()=>{const l=dirItems();return`<div class="meta">${l.length} listed</div>`+(l.length?l.map(orgCard).join(""):`<div class="empty">${ui.dir.g==="follow"&&!S.follow.length?"Tap ☆ on a company, university or club to follow it. New events from it will show in Alerts.":"Nothing matches."}</div>`)};
@@ -312,34 +350,37 @@ function orgPage(key){
 }
 function calHTML(){
   const d=new Date(ui.month.getFullYear(),ui.month.getMonth(),1);
-  const ev=filtered();const key=t=>new Date(t).toDateString();
+  const wh=ui.when;ui.when="any";const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length;ui.when=wh; // the calendar has its own dates
+  const own=S.regions.length||S.firmTypes.length||S.eventTypes.length,key=t=>new Date(t).toDateString();
   const by={};ev.forEach(e=>(by[e.allDay?new Date(e.from+"T00:00").toDateString():e.tz?new Date(new Date(e.start).toLocaleDateString("en-CA",{timeZone:e.tz})+"T00:00").toDateString():key(e.start)]??=[]).push(e));
   let g=["S","M","T","W","T","F","S"].map(x=>`<div class="h">${x}</div>`).join("");
   for(let i=0;i<d.getDay();i++)g+="<div></div>";
   const n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
   for(let i=1;i<=n;i++){const x=new Date(d.getFullYear(),d.getMonth(),i);const k=x.toDateString();
-    g+=`<div data-day="${k}" class="${by[k]?"has":""} ${ui.day===k?"sel":""} ${k===new Date().toDateString()?"today":""}">${i}</div>`}
+    const c=by[k]?.length||0;
+    g+=`<button data-day="${k}" class="${c?"has":""} ${ui.day===k?"sel":""} ${k===new Date().toDateString()?"today":""}" aria-pressed="${ui.day===k}" aria-label="${x.toLocaleDateString("en-CA",{month:"long",day:"numeric"})}, ${c||"no"} event${c===1?"":"s"}">${i}</button>`}
   const sel=ui.day?by[ui.day]||[]:[];
   return`<div class="row" style="align-items:center"><button class="btn alt" data-mo="-1" aria-label="Previous month">‹</button><h2 style="text-align:center;margin:0;flex:3">${d.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</h2><button class="btn alt" data-mo="1" aria-label="Next month">›</button></div>
-  <div class="grid">${g}</div>
-  ${ui.day?`<h2>${esc(ui.day)}</h2>${sel.length?sel.map(card).join(""):'<p class="meta">No events this day.</p>'}`:'<p class="meta">Tap a day with a dot to see events. Uses your province filters.</p>'}`;
+  ${filterNote()}<div class="grid">${g}</div>
+  ${more>0?`<p class="meta">Based on the provinces and interests in your Profile.</p><button class="btn alt" data-act="wide" style="width:100%">Show ${more} more event${more===1?"":"s"}</button>`:ui.wide&&own?'<button class="btn alt" data-act="narrow" style="width:100%">Back to my provinces and interests</button>':""}
+  ${ui.day?`<h2>${esc(ui.day)}</h2>${sel.length?sel.map(card).join(""):'<p class="meta">No events this day.</p>'}`:'<p class="meta">Tap a day with a dot to see its events.</p>'}`;
 }
 function alertsHTML(){
   const un=S.notes.filter(n=>!n.read).length;
   return`<div class="row"><button class="btn" data-act="newalert">＋ New alert</button><button class="btn alt" data-act="markread">Mark all read</button></div>
-  <p class="meta">Alerts are checked only while buildAbridge is open. You also get updates about saved events and anyone you follow in the Directory.</p>
+  <p class="meta">Alerts are checked only while buildAbridge is open, so open it about once a week. You also get updates about saved events and anyone you follow in the Directory.</p>
   <h2>Your alerts</h2>
   ${S.alerts.length?S.alerts.map((a,i)=>`<div class="card"><div class="b" style="cursor:default"><h3>${esc(a.name)}</h3><div class="meta">${esc([a.regions.join(", ")||"Any province",a.firmTypes.map(f=>FIRM_TYPES[f]).join(", ")||"Any firm",a.eventTypes.join(", ")||"Any type",(a.cats||[]).join(", "),a.keyword?"“"+a.keyword+"”":""].filter(Boolean).join(" · "))}</div></div>
-   <div style="display:flex;flex-direction:column;gap:4px"><button class="chip ${a.active?"on":""}" data-toggle="${i}">${a.active?"On":"Off"}</button><button class="chip" data-del="${i}">Delete</button></div></div>`).join(""):'<div class="empty">No alerts yet. Create one and we will tell you as soon as a matching event appears.</div>'}
+   <div style="display:flex;flex-direction:column;gap:4px"><button class="chip ${a.active?"on":""}" data-toggle="${i}">${a.active?"On":"Off"}</button><button class="chip" data-del="${i}">Delete</button></div></div>`).join(""):'<div class="empty">No alerts yet. Create one to see new matching events here each time you open buildAbridge.</div>'}
   <h2>Notifications ${un?`(${un} new)`:""}</h2>
-  ${S.notes.length?S.notes.map(n=>`<div class="card n ${n.read?"read":""}"><div class="b" data-open="${n.eventId}" role="button" tabindex="0"><h3>${esc(n.title)}</h3><div class="meta">${esc(n.body)}</div><div class="meta">${new Date(n.at).toLocaleString()} · ${esc(n.rule||"")}</div></div></div>`).join(""):'<div class="empty">Nothing yet.</div>'}
-  <div class="row"><button class="btn alt" data-act="simulate">🧪 Demo: simulate a new event being posted</button></div>`;
+  ${S.notes.length?S.notes.map(n=>`<div class="card n ${n.read?"read":""}"><div class="b" data-open="${n.eventId}" role="button" tabindex="0"><h3>${esc(n.title)}</h3><div class="meta">${esc(n.body)}</div><div class="meta">${new Date(n.at).toLocaleString()} · ${esc(n.rule||"")}</div></div></div>`).join(""):'<div class="empty">Nothing yet.</div>'}`;
 }
+const REMIND="Reminders show here only while buildAbridge is open. To be reminded any time, open the event and tap 📅 Add to calendar.";
 function savedHTML(){
   const ids=Object.keys(S.saved);const ev=all().filter(e=>ids.includes(e.id)).sort((a,b)=>a.start-b.start);
   const up=ev.filter(e=>e.end>Date.now()),past=ev.filter(e=>e.end<=Date.now());
-  return`<h2>Upcoming</h2>${up.length?up.map(card).join(""):'<div class="empty">Tap ☆ on any event to save it. You will get reminders 7 days, 1 day and 2 hours before.</div>'}
-  <h2>Co-op and internships</h2>${S.jobs.length?PROGS.filter(p=>S.jobs.includes(p.id)).map(progCard).join(""):'<div class="empty">Tap ☆ on a co-op or internship to save it. You will be told when applications open or are about to close, if the host gives dates.</div>'}
+  return`<h2>Upcoming</h2>${up.length?up.map(card).join("")+`<p class="meta">${REMIND}</p>`:`<div class="empty">Tap ☆ on any event to save it.<br>${REMIND}</div>`}
+  <h2>Co-op and internships</h2>${S.jobs.length?PROGS.filter(p=>S.jobs.includes(p.id)).map(progCard).join(""):'<div class="empty">Tap ☆ on a co-op or internship to save it. If the host gives dates, buildAbridge tells you when applications open or are about to close, the next time you have it open.</div>'}
   ${past.length?`<h2>Past</h2>${past.map(card).join("")}`:""}`;
 }
 const PROGRAMS=["Accounting","Finance","Economics","Entrepreneurship","Business","Other"];
@@ -364,9 +405,19 @@ function profileHTML(){
 }
 
 /* ---------- modals ---------- */
-function modal(html){$("#modal").innerHTML=`<div class="modal" data-close="1"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`}
+let opener=null;
+const behind=on=>{for(const x of document.querySelectorAll("header,main,nav"))x.inert=on};
+function modal(html){
+  const was=!!$(".sheet"),at=spot();if(!was)opener=at;
+  $("#modal").innerHTML=`<div class="modal" data-close="1"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;dress(was?at:null)}
+// Names the window for screen readers and moves the keyboard into it
+function dress(at){const s=$(".sheet"),h=s.querySelector("h2");if(h)s.setAttribute("aria-label",h.textContent);press();behind(true);((at&&$("#modal "+at))||s).focus({preventScroll:true})}
 const stack=[];
-const closeM=()=>{$("#modal").innerHTML="";stack.length=0;if(location.hash)history.replaceState(null,"",location.pathname+location.search)};
+const closeM=()=>{
+  if(!$(".modal"))return;
+  const setup=!S.onboarded&&$('[data-act="obnext"]');$("#modal").innerHTML="";behind(false);stack.length=0;
+  if(setup){S.onboarded=true;save();renderMain()}
+  if(opener)$(opener)?.focus({preventScroll:true});opener=null;if(location.hash)history.replaceState(null,"",location.pathname+location.search)};
 // Event and profile pages open on top of each other, each with its own link
 function go(kind,id){if(kind==="event"?!all().some(e=>e.id===id):kind==="job"?!PROGS.some(p=>p.id===id):!BYKEY[id])return;stack.push([kind,id]);draw()}
 function draw(){const [kind,id]=stack[stack.length-1];
@@ -377,7 +428,7 @@ function detail(id){
   const e=all().find(x=>x.id===id),st=S.saved[id],el=eligibility(e,S.uni,S.year);
   const same=all().filter(x=>x.org===e.org&&x.id!==e.id&&x.end>Date.now()).slice(0,2),row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,none='<span class="meta">Not stated by the host</span>';
   return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0"><div class="av" style="background:${col(e.org)}" aria-hidden="true">${esc(ini(e.org))}</div><div><h2 style="margin:0">${esc(e.title)}</h2><div class="meta">${esc(e.org)}</div></div></div>
-  <span class="badge">${esc(e.type)}</span>${e.sample?'<span class="badge w">Demo</span>':e.prov?"":'<span class="badge">Added by you</span>'}${e.food?'<span class="badge">🍕 Food</span>':""}
+  <span class="badge">${esc(e.type)}</span>${e.prov?"":'<span class="badge">Added by you</span>'}${e.food?'<span class="badge">🍕 Food</span>':""}
   <p>${esc(e.desc)}</p>
   ${row("When",`<b>${esc(when(e))}${e.allDay?"":" – "+fmtT(e.end,e.tz)+zone(e)}</b>${e.allDay?" (see the event page for times)":""}`)}
   ${row("Where",esc(place(e))+(e.format==="virtual"?"":"<br>"+esc(e.venue)))}
@@ -390,44 +441,45 @@ function detail(id){
   <p class="meta">Always confirm details on the host's official page.</p>
   <div class="row">${e.url&&e.url!=="#"?`<a class="btn" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${e.link==="details"?"How to sign up ↗":"Register ↗"}</a>`:`<button class="btn" disabled>No registration link</button>`}
   <button class="btn alt" data-save="${e.id}" data-keep="1">${st?"★ Saved":"☆ Save"}</button></div>
-  <div class="row"><button class="btn alt" data-ics="${e.id}">📅 Add to calendar</button><button class="btn alt" data-share="${e.id}">Share</button></div>
+  <div class="row"><button class="btn alt" data-ics="${e.id}">📅 Add to calendar</button><button class="btn alt" data-share="${e.id}">Share</button></div>${e.prov?"":`<div class="row"><button class="btn alt" data-rm="${e.id}">Remove this event</button></div>`}
   ${same.length?`<h2>More from ${esc(e.org)}</h2>${same.map(card).join("")}`:""}`;
 }
 function alertForm(prefill={}){
   const f={regions:[...S.regions],firmTypes:[...S.firmTypes],eventTypes:[...S.eventTypes],cats:[],...prefill};
   window._af=f;
-  const draw=()=>{$(".sheet").innerHTML=`<button class="chip" data-close="1">✕ Close</button><h2>New alert</h2>
-  <p class="meta">We'll notify you when a new matching event is posted. Leave a group empty for "any".</p>
-  <label>Name</label><input id="an" placeholder="e.g. Big 4 coffee chats in Ontario" value="${esc(f.name||"")}">
-  <label>Provinces</label><div class="chips">${REGIONS.map(r=>`<button class="chip ${f.regions.includes(r)?"on":""}" data-afr="${r}">${r}</button>`).join("")}</div>
-  <label>Firm types</label><div class="chips">${Object.entries(FIRM_TYPES).map(([k,v])=>`<button class="chip ${f.firmTypes.includes(k)?"on":""}" data-aff="${k}">${v}</button>`).join("")}</div>
-  <label>Event types</label><div class="chips">${EVENT_TYPES.map(t=>`<button class="chip ${f.eventTypes.includes(t)?"on":""}" data-afe="${t}">${t}</button>`).join("")}</div>
-  <label>Topics</label><div class="chips">${CATEGORIES.map(c=>`<button class="chip ${f.cats.includes(c)?"on":""}" data-afc="${c}">${c}</button>`).join("")}</div>
-  <label>Keyword (optional): a company, university, city or topic</label><input id="ak" placeholder="e.g. CPA, audit, tax" value="${esc(f.keyword||"")}">
+  const draw=()=>{const at=spot();$(".sheet").innerHTML=`<button class="chip" data-close="1">✕ Close</button><h2>New alert</h2>
+  <p class="meta">New matching events show under Alerts when you open buildAbridge. Leave a group empty for "any".</p>
+  <label for="an">Name</label><input id="an" placeholder="e.g. Big 4 coffee chats in Ontario" value="${esc(f.name||"")}">
+  <div class="lab">Provinces</div><div class="chips" role="group" aria-label="Provinces">${REGIONS.map(r=>`<button class="chip ${f.regions.includes(r)?"on":""}" data-afr="${r}">${r}</button>`).join("")}</div>
+  <div class="lab">Firm types</div><div class="chips" role="group" aria-label="Firm types">${Object.entries(FIRM_TYPES).map(([k,v])=>`<button class="chip ${f.firmTypes.includes(k)?"on":""}" data-aff="${k}">${v}</button>`).join("")}</div>
+  <div class="lab">Event types</div><div class="chips" role="group" aria-label="Event types">${EVENT_TYPES.map(t=>`<button class="chip ${f.eventTypes.includes(t)?"on":""}" data-afe="${t}">${t}</button>`).join("")}</div>
+  <div class="lab">Topics</div><div class="chips" role="group" aria-label="Topics">${CATEGORIES.map(c=>`<button class="chip ${f.cats.includes(c)?"on":""}" data-afc="${c}">${c}</button>`).join("")}</div>
+  <label for="ak">Keyword (optional): a company, university, city or topic</label><input id="ak" placeholder="e.g. CPA, audit, tax" value="${esc(f.keyword||"")}">
   <label><input type="checkbox" id="av" ${f.virtual!==false?"checked":""} style="width:auto"> Include virtual events</label>
-  <div class="row"><button class="btn" data-act="savealert">Save alert</button></div>`};
+  <div class="row"><button class="btn" data-act="savealert">Save alert</button></div>`;dress(at)};
   modal("");draw();window._afdraw=draw;
 }
 function submitForm(){
   modal(`<button class="chip" data-close="1">✕ Close</button><h2>Submit an event</h2>
-  <label>Title</label><input id="sf-t"><label>Host (firm / organisation)</label><input id="sf-o" list="orgs"><datalist id="orgs">${DIR.map(d=>`<option>${esc(d.name)}</option>`).join("")}</datalist>
-  <label>Firm type</label><select id="sf-ft">${Object.entries(FIRM_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
-  <label>Event type</label><select id="sf-et">${EVENT_TYPES.map(t=>`<option>${t}</option>`).join("")}</select>
-  <label>Province</label><select id="sf-r">${REGIONS.map(r=>`<option>${r}</option>`).join("")}</select>
-  <label>Format</label><select id="sf-f"><option value="in_person">In person</option><option value="virtual">Virtual</option><option value="hybrid">Hybrid</option></select>
-  <label>Start (your local time)</label><input id="sf-s" type="datetime-local"><label>Duration (minutes)</label><input id="sf-d" type="number" value="60">
-  <label>Venue (optional)</label><input id="sf-v"><label>Registration link (https://…)</label><input id="sf-u" type="url">
-  <label>Description</label><textarea id="sf-x" rows="3"></textarea>
+  <label for="sf-t">Title</label><input id="sf-t"><label for="sf-o">Host (firm / organisation)</label><input id="sf-o" list="orgs"><datalist id="orgs">${DIR.map(d=>`<option>${esc(d.name)}</option>`).join("")}</datalist>
+  <label for="sf-ft">Firm type</label><select id="sf-ft">${Object.entries(FIRM_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+  <label for="sf-et">Event type</label><select id="sf-et">${EVENT_TYPES.map(t=>`<option>${t}</option>`).join("")}</select>
+  <label for="sf-r">Province</label><select id="sf-r">${REGIONS.map(r=>`<option>${r}</option>`).join("")}</select>
+  <label for="sf-f">Format</label><select id="sf-f"><option value="in_person">In person</option><option value="virtual">Virtual</option><option value="hybrid">Hybrid</option></select>
+  <label for="sf-s">Start (your local time)</label><input id="sf-s" type="datetime-local"><label for="sf-d">Duration (minutes)</label><input id="sf-d" type="number" value="60">
+  <label for="sf-v">Venue (optional)</label><input id="sf-v"><label for="sf-u">Registration link (https://…)</label><input id="sf-u" type="url">
+  <label for="sf-x">Description</label><textarea id="sf-x" rows="3"></textarea>
   <div class="row"><button class="btn" data-act="dosubmit">Post event</button></div>`);
 }
 function onboarding(step=1){
   const steps={
    1:`<h2>Which provinces? 📍</h2><p class="meta">Pick one or more. You can change this anytime.</p><div class="chips">${REGIONS.map(r=>`<button class="chip ${S.regions.includes(r)?"on":""}" data-reg="${r}" data-ob="1">${r}</button>`).join("")}</div>
      <label><input type="checkbox" id="virt" ${S.virtual?"checked":""} style="width:auto"> Include virtual events from other provinces</label>${aboutHTML()}`,
-   2:`<h2>What are you into? 🎯</h2><p class="meta">Skip to see everything.</p><div class="meta">Firms</div><div class="chips">${Object.entries(FIRM_TYPES).map(([k,v])=>`<button class="chip ${S.firmTypes.includes(k)?"on":""}" data-fty="${k}" data-ob="2">${v}</button>`).join("")}</div>
+   2:`<h2>What are you into? 🎯</h2><p class="meta">Discover will show only what you pick here. Skip to see everything.</p><div class="meta">Firms</div><div class="chips">${Object.entries(FIRM_TYPES).map(([k,v])=>`<button class="chip ${S.firmTypes.includes(k)?"on":""}" data-fty="${k}" data-ob="2">${v}</button>`).join("")}</div>
      <div class="meta">Events</div><div class="chips">${EVENT_TYPES.map(t=>`<button class="chip ${S.eventTypes.includes(t)?"on":""}" data-ety="${t}" data-ob="2">${t}</button>`).join("")}</div>`,
-   3:`<h2>Never miss one 🔔</h2><p>We'll create an alert from your choices and notify you when matching events are posted, plus reminders for events you save.</p>
-     <button class="btn" data-act="obpush">Turn on notifications</button>`
+   3:`<h2>Stay up to date 🔔</h2><p>We'll set up an alert from your choices. New matching events will show under Alerts.</p>
+     <p><b>buildAbridge can't reach you while it's closed.</b> Open it about once a week, and use 📅 Add to calendar on events you plan to attend.</p>
+     <button class="btn alt" data-act="obpush">Also show pop-ups while it's open</button>`
   };
   modal(`<div class="meta">Step ${step} of 3</div>${steps[step]}<div class="row"><button class="btn alt" data-act="obskip">Skip</button><button class="btn" data-act="obnext" data-step="${step}">${step===3?"Done":"Next"}</button></div>`);
 }
@@ -452,12 +504,14 @@ document.addEventListener("click",async ev=>{
   if(d.follow){const i=S.follow.indexOf(d.follow);if(i<0){S.follow.push(d.follow);toast("Following ⭐")}else S.follow.splice(i,1);save();if(stack.length)draw();renderMain(true);return}
   if(d.dg){ui.dir={g:d.dg,s:"",p:ui.dir.p,q:ui.dir.q};renderMain();return}
   if(d.ds!==undefined){ui.dir.s=d.ds;renderMain();return}
-  if(d.save){ev.stopPropagation();const id=d.save;if(S.saved[id])delete S.saved[id];else{S.saved[id]="saved";toast("Saved ⭐ reminders on")}save();checkReminders();if(d.keep)draw();renderMain(true);return}
+  if(d.save){ev.stopPropagation();const id=d.save;if(S.saved[id])delete S.saved[id];else{S.saved[id]="saved";toast("Saved ⭐ Find it under Saved")}save();checkReminders();if(d.keep)draw();renderMain(true);return}
   if(d.ics){dl(all().find(e=>e.id===d.ics));return}
   if(d.share){const e=all().find(x=>x.id===d.share);const txt=`${e.org}: ${e.title} – ${when(e)}${e.prov?" "+location.origin+location.pathname+"#event="+e.id:e.url&&e.url!=="#"?" "+e.url:""}`;
     if(navigator.share)navigator.share({title:e.title,text:txt}).catch(()=>{});else{navigator.clipboard?.writeText(txt);toast("Copied to clipboard")}return}
   if(d.ft!==undefined){ui.ftype=d.ft;renderMain();return}
 
+  if(d.so){ui.sort=ui.sort?"":"1";renderMain();return}
+  if(d.rm){if(confirm("Remove this event from this device?")){S.mine=S.mine.filter(e=>e.id!==d.rm);delete S.saved[d.rm];S.notes=S.notes.filter(n=>n.eventId!==d.rm);save();closeM();renderMain();toast("Event removed")}return}
   if(d.wh){ui.when=d.wh;renderMain();return}
   if(d.fm!==undefined){ui.fmt=d.fm;renderMain();return}
   if(d.day){ui.day=d.day;renderMain();return}
@@ -475,6 +529,7 @@ document.addEventListener("click",async ev=>{
   if(d.del!==undefined){S.alerts.splice(+d.del,1);save();renderMain();return}
   switch(d.act){
    case"filters":filterSheet();break;
+   case"clearall":Object.assign(ui,{q:"",ftype:"",etype:"",fmt:"",when:"any",f:{}});renderMain();break;
    case"clearf":ui.f={};ui.etype="";filterSheet();renderMain();break;
    case"jobwide":ui.job.wide=true;renderMain(true);break;
    case"jobnarrow":ui.job.wide=false;window.scrollTo(0,0);renderMain(true);break;
@@ -486,11 +541,7 @@ document.addEventListener("click",async ev=>{
      S.alerts.push({name:f.name||"My alert",regions:f.regions,firmTypes:f.firmTypes,eventTypes:f.eventTypes,cats:f.cats,keyword:f.keyword||"",virtual:f.virtual!==false,active:true});
      S.seen=all().map(e=>e.id);save();closeM();ui.tab="alerts";renderMain();toast("Alert created 🔔");break}
    case"markread":S.notes.forEach(n=>n.read=true);save();renderMain();break;
-   case"simulate":{
-     const r=S.regions[0]||"Ontario";const now=new Date(Date.now()+5*DAY);now.setHours(18,0,0,0);
-     const e={id:"d"+Date.now(),sample:true,org:"PwC",orgType:"big4",title:"New: Flash Coffee Chat (demo)",type:"Coffee chat",region:r,format:"in_person",start:+now,end:+now+36e5,venue:"Demo venue",desc:"A simulated event to show how live alerts work.",food:true,deadline:+now-DAY,url:"#",posted:Date.now()};
-     S.mine.push(e);S.seen.push(e.id);save();
-     const n=runAlerts([enrich(e)]);toast(n?"Alert fired! See notifications":"Posted. No alert matched; create one first");renderMain();break}
+
    case"askpush":
      if(!("Notification"in window)){toast("Not supported in this browser");break}
      {const p=await Notification.requestPermission();S.notify.push=p==="granted";save();renderMain();toast(p==="granted"?"Notifications on":"Permission denied")}break;

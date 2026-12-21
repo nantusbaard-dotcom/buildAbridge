@@ -31,11 +31,13 @@ nav button span{display:block;font-size:20px}nav button.on{color:var(--acc);font
 .sheet{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 16px 28px}
 .empty{text-align:center;color:var(--mute);padding:40px 10px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.grid div{padding:8px 0;border-radius:8px;font-size:14px;cursor:pointer;position:relative;min-height:40px}
+.grid button{background:none;border:0}.grid>*{padding:8px 0;border-radius:8px;font-size:14px;cursor:pointer;position:relative;min-height:40px}
 .grid .h{font-size:12px;color:var(--mute);cursor:default}.grid .has::after{content:"";position:absolute;bottom:4px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--acc)}
 .grid .sel{background:var(--acc);color:var(--on)}.grid .sel::after{background:var(--on)}.grid .today{outline:1px solid var(--acc)}
-.banner{background:var(--warnbg);color:var(--warn);padding:8px 12px;border-radius:10px;font-size:13px;margin:8px 0}
-label{font-weight:600;font-size:14px;display:block;margin:12px 0 4px}
+.banner{background:var(--card);border:1px solid var(--line);padding:10px 12px;border-radius:10px;font-size:14px;margin:10px 0}.banner .chip{margin-top:8px}
+.sheet:focus{outline:none}
+@media(pointer:coarse){.chip{min-height:44px}.grid>button{min-height:44px}}
+label,.lab{font-weight:600;font-size:14px;display:block;margin:12px 0 4px}
 .n{border-left:4px solid var(--acc)}.n.read{border-left-color:var(--line);opacity:.75}
 a{color:var(--acc)}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
