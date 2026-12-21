@@ -9,9 +9,11 @@ Accounting, finance and business student events across Canada, linked to the com
 | `events.js` | The event list. The comment at the top explains each field |
 | `companies.js`, `universities.js`, `organizations.js` | The directory, one line per profile |
 | `event-sources.js` | Official pages to check for events, and how each can be read |
+| `programs.js` | Co-op and internship programs. The comment at the top explains each field |
 | `directory.js` | Links events to profiles, and works out topics and who can attend |
 | `app.js`, `styles.css`, `index.html` | The site |
 | `sw.js`, `manifest.json`, `icon.svg` | Installing on a phone, and offline use where the browser allows it |
+| `check-programs.js` | Finds mistakes in the co-op and internship list: `node check-programs.js programs.js` |
 | `check-events.js` | Finds mistakes and duplicates: `node check-events.js events.js` |
 
 ## Rules for the data

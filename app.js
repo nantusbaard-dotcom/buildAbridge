@@ -15,10 +15,10 @@ const S={
   virtual:load("virtual",true),saved:load("saved",{}),alerts:load("alerts",[]),notes:load("notes",[]),
   mine:load("mine",[]),seen:load("seen",[]),reminded:load("reminded",[]),onboarded:load("onboarded",false),
   notify:load("notify",{push:false}),quiet:load("quiet",{on:false,from:22,to:7}),
-  uni:load("uni",""),year:load("year",""),city:load("city",""),program:load("program",""),cats:load("cats",[]),follow:load("follow",[]),snap:load("snap",null)
+  uni:load("uni",""),year:load("year",""),city:load("city",""),program:load("program",""),cats:load("cats",[]),follow:load("follow",[]),snap:load("snap",null),jobs:load("jobs",[])
 };
 const save=()=>{for(const k in S)localStorage.setItem("mu_"+k,JSON.stringify(S[k]))};
-let ui={tab:"discover",q:"",ftype:"",etype:"",fmt:"",when:"any",view:"list",month:new Date(),day:null,wide:false,f:{},dir:{g:"company",s:"",p:"",q:""}};
+let ui={tab:"discover",sec:"events",job:{who:"",s:"",p:"",q:"",wide:false},q:"",ftype:"",etype:"",fmt:"",when:"any",view:"list",month:new Date(),day:null,wide:false,f:{},dir:{g:"company",s:"",p:"",q:""}};
 
 /* ---------- real events (from events.js) ---------- */
 // Turns a wall-clock time in a given time zone into a timestamp
@@ -172,8 +172,13 @@ const active=()=>Object.values(ui.f).filter(Boolean).length+(ui.etype&&ui.etype!
 function renderBar(){
   const b=$("#bar");
   if(ui.tab!=="discover"){b.innerHTML="";return}
+  const seg=`<div class="seg" role="group" aria-label="Section">${[["events","Events"],["coop","Co-op"],["intern","Internships"]].map(([k,l])=>`<button data-sec="${k}" aria-pressed="${ui.sec===k}" class="${ui.sec===k?"on":""}">${l}</button>`).join("")}</div>`;
+  if(ui.sec!=="events"){const j=ui.job;
+    b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="jq" type="search" placeholder="Search company, school or city" value="${esc(j.q)}" aria-label="Search co-op and internships"><select data-jp="1" aria-label="Province" style="width:auto;max-width:45%">${opts(Object.entries(PROV),j.p,S.regions.length?"My provinces":"All provinces")}</select></div>
+    <div class="scroll">${chips([["","All"],["emp","Employers"],["school","Schools"]],j.who,"data-jw")}${j.who==="school"?"":chips(Object.entries(SECTORS).filter(([k])=>PROGS.some(p=>inSec(p)&&p.o.sectors?.includes(k))),j.s,"data-js")}</div>`;
+    $("#jq").oninput=e=>{j.q=e.target.value;$("#plist").innerHTML=progList()};return}
   const n=active();
-  b.innerHTML=`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="q" type="search" placeholder="Search company, university or city" value="${esc(ui.q)}" aria-label="Search events"><button class="chip ${n?"on":""}" data-act="filters" style="white-space:nowrap">Filters${n?" ("+n+")":""}</button></div>
+  b.innerHTML=seg+`<div style="display:flex;gap:8px;margin:8px 0 2px"><input id="q" type="search" placeholder="Search company, university or city" value="${esc(ui.q)}" aria-label="Search events"><button class="chip ${n?"on":""}" data-act="filters" style="white-space:nowrap">Filters${n?" ("+n+")":""}</button></div>
   <div class="scroll">${chips([...(S.firmTypes.length?[["","My firms"],["all","All hosts"]]:[["","All hosts"]]),...Object.entries(FIRM_TYPES)],ui.ftype,"data-ft")}</div>
   <div class="scroll">${chips([["any","Any date"],["week","This week"],["month","This month"]],ui.when,"data-wh")}${chips([["","Any format"],["virtual","Virtual"],["in","In person"]],ui.fmt,"data-fm")}</div>`;
   const q=$("#q");q.oninput=()=>{ui.q=q.value;renderMain(true)};
@@ -197,7 +202,8 @@ function filterSheet(){
 function renderMain(keepBar){
   const m=$("#app");let h="";
   $("#loc").textContent=S.regions.length?"📍 "+S.regions.join(", "):"📍 All of Canada";
-  if(ui.tab==="discover"){
+  if(ui.tab==="discover"&&ui.sec!=="events")h=progsHTML();
+  if(ui.tab==="discover"&&ui.sec==="events"){
     const ev=filtered(),more=ui.wide?0:filtered(true).length-ev.length,rec=!ui.q&&!active()&&!ui.ftype&&!ui.fmt&&ui.when==="any"?recommended():[];
     if(rec.length)h+=`<div class="day">Suggested for you</div>${rec.map(card).join("")}<hr>`;
     h+=`<div class="meta" style="margin-bottom:4px">${ev.length} upcoming event${ev.length===1?"":"s"}</div>`;
@@ -219,6 +225,58 @@ function renderMain(keepBar){
   if(!keepBar)renderBar();
   const dq=$("#dq");if(dq)dq.oninput=()=>{ui.dir.q=dq.value;$("#dlist").innerHTML=dirList()};
 }
+
+/* ---------- co-op and internships (from programs.js) ---------- */
+const TERMS={W:"Winter (Jan–Apr)",S:"Summer (May–Aug)",F:"Fall (Sep–Dec)"};
+const PTZ={BC:"America/Vancouver",AB:"America/Edmonton",SK:"America/Regina",MB:"America/Winnipeg",NB:"America/Halifax",NS:"America/Halifax",PE:"America/Halifax",NL:"America/St_Johns"};
+const PROGS=PROGRAM_LIST.map(p=>{const o=BYKEY[p.org],tz=(p.school&&PTZ[o.provs[0]])||"America/Toronto",at=(d,t)=>d?zoned(d.length>10?d:d+t,tz):null;
+  return{...p,o,tz,provs:p.prov||(p.school?o.provs:null),windows:(p.windows||[]).map(w=>({...w,from:at(w.opens,"T00:00"),till:at(w.closes,"T23:59")})),
+    hay:norm([p.title,o.name,...o.alias,p.city||o.city,p.desc,...(p.prov||o.provs).map(x=>PROV[x]),...(o.sectors||[]).map(x=>SECTORS[x])].join(" "))}});
+const progsOf=key=>PROGS.filter(p=>p.org===key);
+// The application window that matters now: the first that has not closed. One with only an opening date counts until 30 days after it
+const windowOf=p=>p.windows.find(w=>(w.till||w.from+30*DAY)>Date.now());
+function progState(p){const now=Date.now(),w=windowOf(p);if(!w)return{rank:3,at:0};
+  if(w.from&&w.from>now)return{rank:1,at:w.from,w,tag:"Opens "+fmtD(w.from,p.tz)};
+  return w.till?{rank:0,at:w.till,w,tag:(w.from?"Open, closes ":"Closes ")+fmtD(w.till,p.tz),soon:w.till-now<14*DAY}:{rank:2,at:w.from,w,tag:"Posting since "+fmtD(w.from,p.tz)}}
+const progWhere=p=>p.provs?[p.city||(p.school?p.o.city:""),p.provs.length===10?"Across Canada":p.provs.map(x=>PROV[x]).join(", ")].filter(Boolean).join(", "):"See the page for locations";
+const KIND={coop:"Co-op",intern:"Internship",both:"Co-op and internship"};
+function progCard(p){const s=progState(p),on=S.jobs.includes(p.id);
+  return`<div class="card"><div class="av" style="background:${col(p.o.name)}" aria-hidden="true">${esc(ini(p.o.name))}</div>
+  <div class="b" data-prog="${p.id}" role="button" tabindex="0"><h3>${esc(p.title)}</h3><div class="meta">${esc(p.o.name)}</div><div class="meta">📍 ${esc(progWhere(p))}</div>${!s.tag&&p.when?`<div class="meta">🗓️ ${esc(p.when)}</div>`:""}
+  <span class="badge">${KIND[p.kind]}</span>${s.tag?`<span class="badge ${s.soon?"w":""}">${esc(s.tag)}</span>`:""}${p.school?S.uni===p.org?'<span class="badge">Your school</span>':`<span class="badge g">Only for ${esc(p.o.name)} students</span>`:""}</div>
+  <button class="save" data-job="${p.id}" aria-label="${on?"Unsave":"Save"} ${esc(p.o.name)}: ${esc(p.title)}">${on?"★":"☆"}</button></div>`}
+const inSec=p=>p.kind==="both"||p.kind===ui.sec;
+function progItems(wide){const j=ui.job,mine=S.regions.map(r=>Object.keys(PROV).find(k=>PROV[k]===r)),words=norm(j.q).split(" ").filter(Boolean);
+  return PROGS.filter(p=>inSec(p)&&(!j.who||(j.who==="school")===!!p.school)&&(!j.s||p.o.sectors?.includes(j.s))&&words.every(w=>p.hay.includes(w))
+    &&(j.p?!p.provs||p.provs.includes(j.p):wide||!mine.length||!p.provs||p.org===S.uni||p.provs.some(x=>mine.includes(x))))
+   .sort((a,b)=>{const x=progState(a),y=progState(b);return(b.org===S.uni)-(a.org===S.uni)||x.rank-y.rank||x.at-y.at||a.o.name.localeCompare(b.o.name)})}
+function progList(){const j=ui.job,l=progItems(j.wide),more=j.wide||j.p?0:progItems(true).length-l.length,emp=l.filter(p=>!p.school),sch=l.filter(p=>p.school),part=(t,n,a)=>a.length?`<div class="day">${t} (${a.length})</div>${n?`<div class="meta">${n}</div>`:""}${a.map(progCard).join("")}`:"";
+  const own=sch.filter(p=>p.org===S.uni),rest=sch.filter(p=>p.org!==S.uni);
+  const have=new Set(PROGS.filter(inSec).map(p=>p.org)),words=norm(j.q).split(" ").filter(Boolean),pv=j.p,others=DIR.filter(d=>(d.group==="company"?d.careers:d.group==="university"&&d.career)&&!have.has(d.key)&&(!j.who||(j.who==="school")===(d.group==="university"))&&(!j.s||d.sectors?.includes(j.s))&&(!pv||d.group==="company"||d.provs.includes(pv))&&words.every(w=>norm([d.name,...d.alias,d.city].join(" ")).includes(w))).sort((a,b)=>a.name.localeCompare(b.name));
+  return(l.length?part("Your school","",own)+part("Employers","",emp)+part(own.length?"Other schools":"Schools","A school's program is only for its own students.",rest):`<div class="empty">Nothing matches. Try another province or clear the search.</div>`)
+   +(more>0?`<button class="btn alt" data-act="jobwide" style="width:100%">Show ${more} more outside your provinces</button>`:"")+(j.wide&&S.regions.length&&!j.p?'<button class="btn alt" data-act="jobnarrow" style="width:100%">Back to my provinces</button>':"")
+   +(others.length?`<details class="card"><summary><b>Check ${others.length} more careers page${others.length===1?"":"s"}</b></summary><p class="meta">Official pages of other companies and schools in the Directory. We have not confirmed that they offer ${ui.sec==="coop"?"co-ops":"internships"}.</p>${others.map(d=>`<div style="padding:8px 0"><a href="${esc(d.careers||d.career)}" target="_blank" rel="noopener noreferrer">${esc(d.name)} ↗</a></div>`).join("")}</details>`:"")}
+function progsHTML(){const co=ui.sec==="coop";
+  return`<p class="meta">${co?"Co-op alternates study terms with work terms, usually through your school's co-op office.":"Internships are fixed-length jobs, often in the summer, that you usually apply for directly."} Checked ${PROGRAMS_CHECKED}. Always confirm on the official page.</p><div id="plist">${progList()}</div>`}
+function progDetail(id){const p=PROGS.find(x=>x.id===id),s=progState(p),on=S.jobs.includes(id),none='<span class="meta">Not stated by the host</span>',row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,left=p.windows.filter(w=>(w.till||w.from+30*DAY)>Date.now()),same=progsOf(p.org).filter(x=>x.id!==id),ev=upcoming(p.org).slice(0,3);
+  return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0"><div class="av" style="background:${col(p.o.name)}" aria-hidden="true">${esc(ini(p.o.name))}</div><div><h2 style="margin:0">${esc(p.title)}</h2><div class="meta">${esc(p.o.name)}</div></div></div>
+  <span class="badge">${KIND[p.kind]}</span>${s.tag?`<span class="badge ${s.soon?"w":""}">${esc(s.tag)}</span>`:""}<p>${esc(p.desc)}</p>
+  ${row("Apply",left.map(w=>`<b>${[w.from&&(w.from>Date.now()?"Opens ":"Opened ")+fmtD(w.from,p.tz),w.till&&"closes "+fmtD(w.till,p.tz)+(w.closes.length>10?", "+fmtT(w.till,p.tz):"")].filter(Boolean).join(", ").replace(/^c/,"C")}</b><br>${esc(w.what)}`).concat(p.when?[esc(p.when)]:[]).join("<br><br>")||none)}
+  ${row("Work terms",p.terms?p.terms.map(t=>TERMS[t]).join("<br>"):none)}
+  ${row("Length",p.length?esc(p.length):none)}
+  ${row("Where",esc(progWhere(p)))}
+  ${row("Who",p.school?`Only for ${esc(p.o.name)} students${S.uni===p.org?'<br><b class="yes">This is your school.</b>':S.uni?'<br><b class="no">Your profile lists a different school.</b>':""}`:"Check the page for who can apply")}
+  ${row("Profile",`<button class="chip" data-org="${p.org}">${esc(p.o.name)} ›</button>`)}
+  ${row("Last checked",`${PROGRAMS_CHECKED} on <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(p.url).hostname.replace("www.",""))}</a>`)}
+  <div class="row"><a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${p.link==="jobs"?"See open jobs ↗":"Official page ↗"}</a><button class="btn alt" data-job="${id}">${on?"★ Saved":"☆ Save"}</button></div>
+  <div class="row"><button class="btn alt" data-pshare="${id}">Share</button></div>
+  ${same.length?`<h2>More from ${esc(p.o.name)}</h2>${same.map(progCard).join("")}`:""}${ev.length?`<h2>Meet them first</h2>${ev.map(card).join("")}`:""}`}
+function checkJobs(){const now=Date.now();
+  for(const p of PROGS.filter(p=>S.jobs.includes(p.id)))for(const w of p.windows){
+    const once=(k,t,b)=>{const id="job:"+p.id+":"+(w.closes||w.opens)+k;if(!S.reminded.includes(id)){S.reminded.push(id);notify(t,b,"prog:"+p.id,"Co-op and internships")}};
+    if(w.from&&w.from<=now&&now<w.from+14*DAY&&(!w.till||w.till>now))once("o","📬 Applications are open: "+p.o.name,p.title+" · "+w.what);
+    if(w.till&&w.till>now&&w.till-now<=7*DAY)once("c","⏳ Applications closing: "+p.o.name,`${p.title} · closes ${fmtD(w.till,p.tz)}`)}
+  save()}
 
 /* ---------- directory ---------- */
 const GROUPS={company:"Companies",university:"Universities",org:"Associations",club:"Student clubs",follow:"★ Following"};
@@ -248,6 +306,7 @@ function orgPage(key){
   <div class="row"><button class="btn ${on?"alt":""}" data-follow="${key}">${on?"★ Following":"☆ Follow for new events"}</button></div>
   <h2>Official pages</h2><div class="chips">${link(d.site,"Website")}${link(d.schoolUrl!==d.site?d.schoolUrl:"","Business school")}${link(d.career,"Career centre")}${link(d.careers,"Careers and students")}${link(d.events,"Events")}${link("https://www.linkedin.com/search/results/all/?keywords="+encodeURIComponent(d.name),"Search LinkedIn")}</div>
   <h2>Upcoming events (${ev.length})</h2>${ev.length?ev.map(card).join(""):'<p class="meta">No confirmed upcoming events right now. Check the official pages above, or follow to hear about new ones.</p>'}
+  ${progsOf(key).length?`<h2>Co-op and internships</h2>${progsOf(key).map(progCard).join("")}`:""}
   ${d.group==="university"?`<h2>Student clubs (${clubs.length})</h2>${clubs.length?clubs.map(orgCard).join(""):'<p class="meta">No clubs confirmed yet for this school.</p>'}`:""}
   ${past.length?`<h2>Past events</h2>${past.map(card).join("")}`:""}`;
 }
@@ -280,6 +339,7 @@ function savedHTML(){
   const ids=Object.keys(S.saved);const ev=all().filter(e=>ids.includes(e.id)).sort((a,b)=>a.start-b.start);
   const up=ev.filter(e=>e.end>Date.now()),past=ev.filter(e=>e.end<=Date.now());
   return`<h2>Upcoming</h2>${up.length?up.map(card).join(""):'<div class="empty">Tap ☆ on any event to save it. You will get reminders 7 days, 1 day and 2 hours before.</div>'}
+  <h2>Co-op and internships</h2>${S.jobs.length?PROGS.filter(p=>S.jobs.includes(p.id)).map(progCard).join(""):'<div class="empty">Tap ☆ on a co-op or internship to save it. You will be told when applications open or are about to close, if the host gives dates.</div>'}
   ${past.length?`<h2>Past</h2>${past.map(card).join("")}`:""}`;
 }
 const PROGRAMS=["Accounting","Finance","Economics","Entrepreneurship","Business","Other"];
@@ -308,11 +368,11 @@ function modal(html){$("#modal").innerHTML=`<div class="modal" data-close="1"><d
 const stack=[];
 const closeM=()=>{$("#modal").innerHTML="";stack.length=0;if(location.hash)history.replaceState(null,"",location.pathname+location.search)};
 // Event and profile pages open on top of each other, each with its own link
-function go(kind,id){if(kind==="event"?!all().some(e=>e.id===id):!BYKEY[id])return;stack.push([kind,id]);draw()}
+function go(kind,id){if(kind==="event"?!all().some(e=>e.id===id):kind==="job"?!PROGS.some(p=>p.id===id):!BYKEY[id])return;stack.push([kind,id]);draw()}
 function draw(){const [kind,id]=stack[stack.length-1];
-  modal(`<div style="display:flex;gap:8px">${stack.length>1?'<button class="chip" data-back="1">‹ Back</button>':""}<button class="chip" data-close="1">✕ Close</button></div>${kind==="event"?detail(id):orgPage(id)}`);
+  modal(`<div style="display:flex;gap:8px">${stack.length>1?'<button class="chip" data-back="1">‹ Back</button>':""}<button class="chip" data-close="1">✕ Close</button></div>${kind==="event"?detail(id):kind==="job"?progDetail(id):orgPage(id)}`);
   history.replaceState(null,"","#"+kind+"="+id)}
-function fromHash(){const m=/^#(event|org)=(.+)$/.exec(location.hash);if(m){stack.length=0;go(m[1],decodeURIComponent(m[2]))}}
+function fromHash(){const m=/^#(event|org|job)=(.+)$/.exec(location.hash);if(m){stack.length=0;go(m[1],decodeURIComponent(m[2]))}}
 function detail(id){
   const e=all().find(x=>x.id===id),st=S.saved[id],el=eligibility(e,S.uni,S.year);
   const same=all().filter(x=>x.org===e.org&&x.id!==e.id&&x.end>Date.now()).slice(0,2),row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,none='<span class="meta">Not stated by the host</span>';
@@ -374,11 +434,19 @@ function onboarding(step=1){
 
 /* ---------- events ---------- */
 document.addEventListener("click",async ev=>{
-  const t=ev.target.closest("button,[data-open],[data-org],[data-day],[data-close],a,[data-tab]");if(!t)return;
+  const t=ev.target.closest("button,[data-open],[data-prog],[data-org],[data-day],[data-close],a,[data-tab]");if(!t)return;
   const d=t.dataset;
   if(d.close&&(t.tagName==="BUTTON"||ev.target===t)){closeM();return}
   if(d.tab){ui.tab=d.tab;if(d.tab==="alerts"){}window.scrollTo(0,0);renderMain();return}
   if(d.back){stack.pop();draw();return}
+  if(d.sec){ui.sec=d.sec;ui.job={who:"",s:"",p:ui.job.p,q:ui.job.q,wide:false};window.scrollTo(0,0);renderMain();return}
+  if(d.jw!==undefined){ui.job.who=d.jw;if(d.jw==="school")ui.job.s="";renderMain();return}
+  if(d.js){ui.job.s=ui.job.s===d.js?"":d.js;renderMain();return}
+  if(d.prog){go("job",d.prog);return}
+  if(d.open?.startsWith("prog:")){go("job",d.open.slice(5));return}
+  if(d.job){const i=S.jobs.indexOf(d.job);if(i<0){S.jobs.push(d.job);toast("Saved ⭐")}else S.jobs.splice(i,1);save();checkJobs();if(stack.length)draw();renderMain(true);return}
+  if(d.pshare){const p=PROGS.find(x=>x.id===d.pshare),txt=`${p.o.name}: ${p.title} ${location.origin+location.pathname}#job=${p.id}`;
+    if(navigator.share)navigator.share({title:p.title,text:txt}).catch(()=>{});else{navigator.clipboard?.writeText(txt);toast("Copied to clipboard")}return}
   if(d.open!==undefined){if(d.open)go("event",d.open);else{ui.tab="discover";ui.wide=true;renderMain()}return}
   if(d.org){go("org",d.org);return}
   if(d.follow){const i=S.follow.indexOf(d.follow);if(i<0){S.follow.push(d.follow);toast("Following ⭐")}else S.follow.splice(i,1);save();if(stack.length)draw();renderMain(true);return}
@@ -408,6 +476,8 @@ document.addEventListener("click",async ev=>{
   switch(d.act){
    case"filters":filterSheet();break;
    case"clearf":ui.f={};ui.etype="";filterSheet();renderMain();break;
+   case"jobwide":ui.job.wide=true;renderMain(true);break;
+   case"jobnarrow":ui.job.wide=false;window.scrollTo(0,0);renderMain(true);break;
    case"wide":ui.wide=true;renderMain(true);break;
    case"narrow":ui.wide=false;window.scrollTo(0,0);renderMain(true);break;
    case"newalert":alertForm();break;
@@ -447,11 +517,12 @@ document.addEventListener("change",e=>{
   const d=e.target.dataset;
   if(d.set){S[d.set]=e.target.value;save();if(ui.tab==="profile"&&!$(".modal"))renderMain()}
   if(d.f||d.ftype){d.f?ui.f[d.f]=e.target.value:ui.etype=e.target.value;renderMain();$("#fgo").textContent="Show "+filtered().length+" events"}
+  if(d.jp){ui.job.p=e.target.value;$("#plist").innerHTML=progList()}
   if(d.dp){ui.dir.p=e.target.value;$("#dlist").innerHTML=dirList()}
   if(e.target.id==="virt"){S.virtual=e.target.checked;save();if(ui.tab==="profile")renderMain()}
   if(e.target.id==="quiet"){S.quiet.on=e.target.checked;save()}
 });
-document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-open],[data-org]")){e.preventDefault();e.target.click()}if(e.key==="Escape")closeM()});
+document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-open],[data-org],[data-prog]")){e.preventDefault();e.target.click()}if(e.key==="Escape")closeM()});
 
 /* ---------- boot ---------- */
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -462,10 +533,10 @@ if(load("data",1)<2){ // move data saved by the first version (cities, sample ev
   S.mine=S.mine.filter(e=>!e.sample).map(e=>({...e,region:M[e.region]||e.region}));
   const ids=all().map(e=>e.id);
   for(const id in S.saved)if(!ids.includes(id))delete S.saved[id];
-  S.notes=S.notes.filter(n=>ids.includes(n.eventId));S.seen=ids;save();
+  S.notes=S.notes.filter(n=>ids.includes(n.eventId)||String(n.eventId).startsWith("prog:"));S.seen=ids;save();
   localStorage.setItem("mu_data","2");
 }
-checkNew();checkReminders();renderMain();
+checkNew();checkReminders();checkJobs();renderMain();
 addEventListener("hashchange",fromHash);
-if(/^#(event|org)=/.test(location.hash))fromHash();else if(!S.onboarded)onboarding(1);
-setInterval(()=>{checkNew();checkReminders();const u=S.notes.filter(n=>!n.read).length;if(ui.tab==="alerts")renderMain()},60000);
+if(/^#(event|org|job)=/.test(location.hash))fromHash();else if(!S.onboarded)onboarding(1);
+setInterval(()=>{checkNew();checkReminders();checkJobs();const u=S.notes.filter(n=>!n.read).length;if(ui.tab==="alerts")renderMain()},60000);
