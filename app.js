@@ -296,6 +296,8 @@ const PROGS=PROGRAM_LIST.map(p=>{const o=BYKEY[p.org],tz=(p.school&&PTZ[o.provs[
   return{...p,o,tz,hosts:[p.org],provs:p.prov||(p.school?o.provs:null),windows:(p.windows||[]).map(w=>({...w,from:at(w.opens,"T00:00"),till:at(w.closes,"T23:59")})),
     hay:norm([p.title,o.name,...o.alias,p.city||o.city,p.desc,p.kind==="intern"?"":"co-op coop",p.kind==="coop"?"":"internship",BIG4.includes(p.org)?BIG:"",...(p.prov||o.provs).map(x=>PROV[x]),...(o.sectors||[]).map(x=>SECTORS[x])].join(" "))}});
 const progsOf=key=>PROGS.filter(p=>p.org===key);
+const MEET=["Coffee chat","Networking night","Career fair","Corporate tour","Mentorship","Alumni event"];
+const DOES={accounting:"Accounting firm: audit, tax and advisory services for businesses and people.",bank:"Bank: accounts, loans, wealth management and other financial services.",ib:"Investment banking: helps companies raise money and buy or sell businesses.",vc:"Venture capital: invests in young, fast-growing companies.",pe:"Private equity: buys stakes in established companies and works to grow them.",am:"Asset management: invests money for pension plans, funds and other clients.",consulting:"Consulting: advises organizations on strategy, operations and technology.",corporate:"Company with its own finance and accounting teams."};
 // The application window that matters now: the first that has not closed. One with only an opening date counts until 30 days after it
 const windowOf=p=>p.windows.find(w=>(w.till||w.from+30*DAY)>Date.now());
 function progState(p){const now=Date.now(),w=windowOf(p);if(!w)return{rank:3,at:0};
@@ -367,6 +369,8 @@ const link=(u,t)=>u?`<a class="chip" href="${esc(u)}" target="_blank" rel="noope
 function orgPage(key){
   const d=BYKEY[key];if(!d)return"";const ev=upcoming(key),past=all().filter(e=>e.end<=Date.now()&&e.hosts.includes(key)).sort((a,b)=>b.start-a.start).slice(0,5),on=S.follow.includes(key),clubs=DIR.filter(x=>x.uni===key);
   return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0">${avatar(d.name)}<div><h2 style="margin:0">${esc(d.name)}</h2><div class="meta">${esc(kindOf(d))}<br>📍 ${esc(whereOf(d))}</div></div></div>
+  ${d.group==="company"?`<p>${(d.sectors||[]).map(s=>esc(DOES[s]||"")).filter(Boolean).join(" ")}</p>`:""}
+  <p class="meta">On buildAbridge: ${ev.length} upcoming event${ev.length===1?"":"s"}${d.group==="company"||progsOf(key).length?` · ${progsOf(key).length} co-op or internship listing${progsOf(key).length===1?"":"s"}`:""}</p>
   ${d.uni?`<p>Based at <button class="chip" data-org="${d.uni}">${esc(BYKEY[d.uni].name)}</button></p>`:""}
   <div class="row"><button class="btn ${on?"alt":""}" data-follow="${key}">${on?"★ Following":"☆ Follow for new events"}</button></div>
   <h2>Official pages</h2><div class="chips">${link(d.site,"Website")}${link(d.schoolUrl!==d.site?d.schoolUrl:"","Business school")}${link(d.career,"Career centre")}${link(d.careers,"Careers and students")}${link(d.events,"Events")}${link("https://www.linkedin.com/search/results/all/?keywords="+encodeURIComponent(d.name),"Search LinkedIn")}</div>
@@ -453,15 +457,18 @@ function draw(){const [kind,id]=stack[stack.length-1];
 function fromHash(){const m=/^#(event|org|job)=(.+)$/.exec(location.hash);if(m){stack.length=0;go(m[1],decodeURIComponent(m[2]))}}
 function detail(id){
   const e=all().find(x=>x.id===id),st=S.saved[id],el=eligibility(e,S.uni,S.year);
-  const same=all().filter(x=>x.org===e.org&&x.id!==e.id&&x.end>Date.now()).slice(0,2),row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,none='<span class="meta">Not stated by the host</span>';
+  const same=all().filter(x=>x.org===e.org&&x.id!==e.id&&x.end>Date.now()).slice(0,2),row=(l,v)=>`<div class="kv"><span>${l}</span><div>${v}</div></div>`,none='<span class="meta">Not stated by the host</span>',emp=e.hosts.filter(k=>BYKEY[k].group==="company"),names=emp.map(k=>BYKEY[k].name).join(", "),jobs=emp.filter(k=>progsOf(k).length);
   return`<div style="display:flex;gap:12px;align-items:center;margin:12px 0">${avatar(e.org)}<div><h2 style="margin:0">${esc(e.title)}</h2><div class="meta">${esc(e.org)}</div></div></div>
   <span class="badge">${esc(e.type)}</span>${e.prov?"":'<span class="badge">Added by you</span>'}${e.food?'<span class="badge">🍕 Food</span>':""}
   <p>${esc(e.desc)}</p>
   ${row("When",`<b>${esc(when(e))}${e.allDay?"":" – "+fmtT(e.end,e.tz)+zone(e)}</b>${e.allDay?" (see the event page for times)":""}`)}
+  ${row("Format",e.format==="virtual"?"Virtual":e.format==="hybrid"?"Hybrid: in person or online":"In person")}
   ${row("Where",esc(place(e))+(e.format==="virtual"?"":"<br>"+esc(e.venue)))}
   ${row("Who can attend",`${OPEN[e.open||"unclear"]}${e.who?"<br>"+esc(e.who):""}${el==="no"?'<br><b class="no">This looks closed to you, based on your profile.</b>':el==="yes"?'<br><b class="yes">You should be able to attend.</b>':"<br>Check with the host before you sign up."}`)}
   ${row("Register by",e.deadline?(e.deadline<Date.now()?"Closed ":"")+fmtD(e.deadline,e.tz):none)}
   ${row("Price",e.cost==="free"?"Free":e.cost==="paid"?"Paid, see details":none)}
+  ${row("Meet professionals",MEET.includes(e.type)?"Yes, this is a "+esc(e.type.toLowerCase())+(emp.length?" with "+esc(names):""):emp.length?"Yes, with people from "+esc(names):none)}
+  ${jobs.length?row("Co-op and internships",jobs.map(k=>`<button class="chip" data-org="${k}">${esc(BYKEY[k].name)}: ${progsOf(k).length} listing${progsOf(k).length===1?"":"s"} ›</button>`).join(" ")):""}
   ${row("Topics",e.catList.map(esc).join(", ")||none)}
   ${row("Hosts and guests",e.hosts.map(k=>`<button class="chip" data-org="${k}">${esc(BYKEY[k].name)} ›</button>`).join(" ")||esc(e.org))}
   ${e.prov?row("Last checked",`${esc(e.checked||CHECKED)} on <a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(e.url).hostname.replace("www.",""))}</a>`):""}
